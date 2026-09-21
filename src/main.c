@@ -23,11 +23,11 @@ void print_board(BoardState *board_s)
         {
             if (board[i][j].color == WHITE)
             {
-                printf("%c ", board[i][j].name);
+                printf("%c ", piece_type_to_char(board[i][j].name));
             }
             else if (board[i][j].color == BLACK)
             {
-                printf("%c ", board[i][j].name + 32);
+                printf("%c ", piece_type_to_char(board[i][j].name) + 32);
             }
             else
             {
@@ -187,7 +187,7 @@ void answer_uci()
 
 int main()
 {
-    // test_self_engine(1.0, 1.0);
+    // test_self_engine(5.0, 5.0);
     // test_uci_solo();
     init_eval_tables();
     answer_uci(); // C'est dans cette fonction que tout est initialisé

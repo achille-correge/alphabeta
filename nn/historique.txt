@@ -1,0 +1,146 @@
+CNN:
+
+modele 0: (5M train, 500k val / epoch)
+epoch  3 | train=0.016421 | val=0.018718 | mae=930.895666 | lr=1.00e-03 ok
+epoch  4 | train=0.016028 | val=0.015173 | mae=903.275435 | lr=1.00e-03 ok
+epoch  5 | train=0.015717 | val=0.015620 | mae=902.665769 | lr=1.00e-03
+epoch  6 | train=0.015417 | val=0.014440 | mae=889.925096 | lr=1.00e-03 ok
+epoch  7 | train=0.015187 | val=0.014183 | mae=889.874227 | lr=1.00e-03 ok
+epoch  8 | train=0.014970 | val=0.014342 | mae=889.128055 | lr=1.00e-03
+epoch  9 | train=0.014776 | val=0.013974 | mae=884.233307 | lr=1.00e-03 ok
+epoch 10 | train=0.014577 | val=0.013814 | mae=882.491839 | lr=1.00e-03 ok
+epoch 11 | train=0.014396 | val=0.013584 | mae=879.182647 | lr=1.00e-03 ok
+epoch 12 | train=0.014240 | val=0.013728 | mae=884.801795 | lr=1.00e-03
+epoch 13 | train=0.014092 | val=0.013527 | mae=878.592115 | lr=1.00e-03 ok
+epoch 14 | train=0.013972 | val=0.013519 | mae=883.319066 | lr=1.00e-03 ok
+epoch 15 | train=0.013847 | val=0.013288 | mae=873.670553 | lr=1.00e-03 ok
+epoch 16 | train=0.013741 | val=0.013028 | mae=870.932696 | lr=1.00e-03 ok
+epoch 17 | train=0.013648 | val=0.013068 | mae=870.839291 | errors=18.0714% | lr=1.00e-03
+epoch 18 | train=0.013549 | val=0.012850 | mae=868.469116 | errors=18.2204% | lr=1.00e-03 ok
+epoch 19 | train=0.013465 | val=0.012829 | mae=870.194582 | errors=18.6512% | lr=1.00e-03 ok
+epoch 20 | train=0.013380 | val=0.013980 | mae=864.773815 | errors=19.5334% | lr=1.00e-03
+epoch 21 | train=0.013217 | val=0.012814 | mae=853.614609 | errors=20.4024% | lr=1.00e-03 ok
+epoch 22 | train=0.013082 | val=0.012835 | mae=855.909300 | errors=26.1791% | lr=1.00e-03
+epoch 23 | train=0.012985 | val=0.012666 | mae=852.454108 | errors=18.0553% | lr=1.00e-03 ok
+epoch 24 | train=0.012875 | val=0.012488 | mae=849.861761 | errors=19.3045% | lr=1.00e-03 ok
+epoch 25 | train=0.012785 | val=0.012774 | mae=855.258520 | errors=24.0602% | lr=1.00e-03
+epoch 26 | train=0.012712 | val=0.012951 | mae=853.474050 | errors=18.9028% | lr=1.00e-03
+epoch 27 | train=0.012635 | val=0.012321 | mae=851.254225 | errors=18.0302% | lr=1.00e-03
+
+modele 1:
+epoch  20 | train=0.011941 | val=0.013638 | mae=860.960384 | err=21.104% | berr=11.47% | lr=1.00e-03
+epoch  21 | train=0.011901 | val=0.011687 | mae=843.449112 | err=24.140% | berr=8.473% | lr=1.00e-03
+epoch  0 | train=0.011845 | val=0.013372 | mae=857.777656 | err=20.814% | berr=11.142% | lr=1.00e-03
+epoch  1 | train=0.011797 | val=0.011597 | mae=841.606769 | err=21.131% | berr=8.414% | lr=1.00e-03
+epoch  2 | train=0.011748 | val=0.011614 | mae=842.974770 | err=27.087% | berr=8.612% | lr=1.00e-03
+epoch  3 | train=0.011714 | val=0.011391 | mae=833.119508 | err=17.344% | berr=8.286% | lr=1.00e-03
+epoch  4 | train=0.011661 | val=0.011294 | mae=832.387433 | err=17.337% | berr=8.339% | lr=1.00e-03
+epoch  5 | train=0.011619 | val=0.011320 | mae=836.279450 | err=18.011% | berr=8.365% | lr=1.00e-03
+epoch  6 | train=0.011591 | val=0.011508 | mae=839.522905 | err=17.975% | berr=8.276% | lr=1.00e-03
+epoch  7 | train=0.011554 | val=0.011148 | mae=833.493164 | err=17.276% | berr=8.052% | lr=1.00e-03
+epoch  8 | train=0.011512 | val=0.011162 | mae=833.505372 | err=18.765% | berr=8.200% | lr=1.00e-03
+epoch  9 | train=0.011480 | val=0.011234 | mae=838.846357 | err=17.616% | berr=8.384% | lr=1.00e-03
+epoch 10 | train=0.011454 | val=0.011323 | mae=835.590605 | err=17.503% | berr=8.169% | lr=1.00e-03
+epoch 11 | train=0.011104 | val=0.010986 | mae=829.771708 | err=22.820% | berr=8.159% | lr=5.00e-04
+epoch 12 | train=0.011067 | val=0.010845 | mae=832.429266 | err=17.240% | berr=7.786% | lr=5.00e-04
+epoch 13 | train=0.011042 | val=0.011179 | mae=836.078080 | err=18.061% | berr=8.139% | lr=5.00e-04
+epoch 14 | train=0.011026 | val=0.010863 | mae=825.483841 | err=17.357% | berr=7.819% | lr=5.00e-04
+
+modèle 2:
+epoch  1 | train=0.019908 | val=0.016797 | mae=919.084799 | lr=1.00e-03 ok
+epoch  2 | train=0.016747 | val=0.015687 | mae=906.516813 | lr=1.00e-03 ok
+epoch  3 | train=0.015765 | val=0.015814 | mae=902.073964 | lr=1.00e-03
+epoch  4 | train=0.015088 | val=0.014106 | mae=883.703531 | lr=1.00e-03 ok
+epoch  5 | train=0.014593 | val=0.014500 | mae=885.868617 | lr=1.00e-03
+epoch  6 | train=0.014136 | val=0.012992 | mae=868.479651 | lr=1.00e-03 ok
+epoch  7 | train=0.013731 | val=0.012670 | mae=870.313796 | lr=1.00e-03 ok
+epoch  8 | train=0.013346 | val=0.012547 | mae=865.253646 | lr=1.00e-03 ok
+epoch  9 | train=0.013052 | val=0.012272 | mae=860.493219 | lr=1.00e-03 ok
+epoch 10 | train=0.012804 | val=0.013338 | mae=874.932773 | lr=1.00e-03
+epoch 11 | train=0.012789 | val=0.012193 | mae=857.341290 | errors=18.4450% | lr=1.00e-03 ok
+epoch 12 | train=0.012582 | val=0.011823 | mae=852.803239 | errors=19.6842% | lr=1.00e-03 ok
+epoch 13 | train=0.012413 | val=0.011783 | mae=859.084063 | errors=20.9102% | lr=1.00e-03 ok
+epoch 14 | train=0.012248 | val=0.011805 | mae=858.313995 | errors=18.8478% | lr=1.00e-03
+epoch 15 | train=0.012122 | val=0.011802 | mae=853.020929 | errors=18.6388% | lr=1.00e-03
+epoch 16 | train=0.011987 | val=0.011303 | mae=848.973147 | errors=17.6316% | lr=1.00e-03 ok
+epoch 17 | train=0.011881 | val=0.011341 | mae=849.957470 | errors=17.3330% | lr=1.00e-03
+epoch 18 | train=0.011782 | val=0.011436 | mae=847.640079 | errors=18.5236% | lr=1.00e-03
+epoch 19 | train=0.011692 | val=0.011094 | mae=846.822729 | errors=19.6116% | lr=1.00e-03 ok
+epoch 20 | train=0.011610 | val=0.011502 | mae=853.972704 | errors=18.6030% | lr=1.00e-03
+epoch 21 | train=0.011726 | val=0.011343 | mae=828.576448 | errors=18.0242% | lr=1.00e-03
+epoch 22 | train=0.011579 | val=0.011345 | mae=836.855946 | errors=17.6879% | lr=1.00e-03
+epoch 23 | train=0.011433 | val=0.010961 | mae=831.999444 | errors=17.0895% | lr=1.00e-03 ok
+epoch 24 | train=0.011312 | val=0.010939 | mae=829.847028 | errors=18.7107% | lr=1.00e-03 ok
+epoch 25 | train=0.011206 | val=0.010842 | mae=832.353936 | errors=17.7961% | lr=1.00e-03 ok
+epoch 26 | train=0.011111 | val=0.011035 | mae=835.022610 | errors=19.0920% | lr=1.00e-03
+epoch 28 | train=0.010943 | val=0.010519 | mae=827.198911 | errors=16.9191% | lr=1.00e-03 ok
+epoch 29 | train=0.010886 | val=0.010427 | mae=825.699474 | errors=19.2584% | lr=1.00e-03 ok
+epoch 30 | train=0.010823 | val=0.011351 | mae=838.449239 | errors=18.9470% | lr=1.00e-03
+epoch 31 | train=0.010766 | val=0.010356 | mae=825.206816 | errors=17.2552% | lr=1.00e-03 ok
+
+
+modèle 3:
+epoch  0 | train=0.017359 | val=0.014409 | mae=873.255690 | err=20.207% | berr=10.780% | lr=1.00e-03
+epoch  1 | train=0.014142 | val=0.012881 | mae=852.671626 | err=24.469% | berr=9.698% | lr=1.00e-03
+epoch  2 | train=0.012863 | val=0.012136 | mae=838.273051 | err=20.779% | berr=9.357% | lr=1.00e-03
+epoch  3 | train=0.012187 | val=0.011566 | mae=823.453155 | err=18.026% | berr=8.887% | lr=1.00e-03
+epoch  4 | train=0.011686 | val=0.010982 | mae=817.624862 | err=18.254% | berr=8.180% | lr=1.00e-03
+epoch  5 | train=0.011320 | val=0.010871 | mae=813.828724 | err=17.996% | berr=8.415% | lr=1.00e-03
+epoch  6 | train=0.011034 | val=0.011248 | mae=820.681620 | err=18.211% | berr=8.883% | lr=1.00e-03
+epoch  7 | train=0.010811 | val=0.010947 | mae=815.187011 | err=18.064% | berr=8.664% | lr=1.00e-03
+epoch  8 | train=0.010625 | val=0.010264 | mae=802.030610 | err=17.862% | berr=7.904% | lr=1.00e-03
+epoch  9 | train=0.010474 | val=0.010012 | mae=805.825607 | err=17.165% | berr=7.599% | lr=1.00e-03
+epoch 10 | train=0.010345 | val=0.010278 | mae=806.982860 | err=16.905% | berr=7.744% | lr=1.00e-03
+epoch 11 | train=0.010222 | val=0.009978 | mae=801.389670 | err=17.268% | berr=7.656% | lr=1.00e-03
+epoch 12 | train=0.010121 | val=0.009885 | mae=804.668703 | err=17.005% | berr=7.322% | lr=1.00e-03
+epoch 13 | train=0.010021 | val=0.009814 | mae=800.115395 | err=17.169% | berr=7.692% | lr=1.00e-03
+epoch 14 | train=0.009952 | val=0.009641 | mae=792.811424 | err=17.090% | berr=7.441% | lr=1.00e-03
+epoch 15 | train=0.009871 | val=0.009498 | mae=795.715177 | err=16.415% | berr=7.231% | lr=1.00e-03
+epoch 16 | train=0.009799 | val=0.009807 | mae=798.933062 | err=18.506% | berr=7.559% | lr=1.00e-03
+epoch 17 | train=0.009744 | val=0.009412 | mae=789.489975 | err=16.790% | berr=7.091% | lr=1.00e-03
+epoch 18 | train=0.009685 | val=0.009321 | mae=786.290645 | err=16.853% | berr=6.897% | lr=1.00e-03
+epoch 19 | train=0.009629 | val=0.009234 | mae=791.991950 | err=16.206% | berr=6.804% | lr=1.00e-03
+epoch  0 | train=0.009578 | val=0.009235 | mae=792.935776 | err=16.049% | berr=6.939% | lr=1.00e-03
+epoch  1 | train=0.009526 | val=0.009416 | mae=789.809984 | err=18.937% | berr=7.175% | lr=1.00e-03
+epoch  2 | train=0.009489 | val=0.009332 | mae=781.817173 | err=17.430% | berr=6.896% | lr=1.00e-03
+epoch  3 | train=0.009450 | val=0.009105 | mae=785.765258 | err=18.163% | berr=6.773% | lr=1.00e-03
+epoch  4 | train=0.009416 | val=0.009109 | mae=784.103638 | err=16.025% | berr=6.779% | lr=1.00e-03
+epoch  5 | train=0.009382 | val=0.009793 | mae=799.631425 | err=17.792% | berr=8.120% | lr=1.00e-03
+epoch  6 | train=0.009355 | val=0.008885 | mae=783.563000 | err=15.906% | berr=6.674% | lr=1.00e-03
+epoch  7 | train=0.009314 | val=0.009573 | mae=791.991449 | err=17.889% | berr=7.542% | lr=1.00e-03
+epoch  8 | train=0.009284 | val=0.008972 | mae=781.420883 | err=16.132% | berr=6.846% | lr=1.00e-03
+epoch  9 | train=0.009252 | val=0.009064 | mae=784.477530 | err=16.079% | berr=6.732% | lr=1.00e-03
+epoch 10 | train=0.008743 | val=0.008586 | mae=772.329580 | err=16.528% | berr=6.449% | lr=5.00e-04
+epoch 11 | train=0.008660 | val=0.008868 | mae=775.959366 | err=16.207% | berr=6.906% | lr=5.00e-04
+epoch 12 | train=0.008619 | val=0.008364 | mae=770.446286 | err=15.430% | berr=6.298% | lr=5.00e-04
+epoch 13 | train=0.008587 | val=0.008395 | mae=773.420278 | err=15.754% | berr=6.312% | lr=5.00e-04
+epoch 14 | train=0.008565 | val=0.008471 | mae=761.503269 | err=15.548% | berr=6.499% | lr=5.00e-04
+
+
+NNUE:
+model0: (768-128-32)
+epoch  1 | train=0.025824 | val=0.019710 | mae=930.765928 | err=22.334% | berr=13.685% | lr=1.00e-03
+epoch  2 | train=0.019747 | val=0.019425 | mae=925.004437 | err=22.229% | berr=13.398% | lr=1.00e-03
+epoch  3 | train=0.019446 | val=0.019038 | mae=920.083850 | err=21.862% | berr=13.059% | lr=1.00e-03
+
+model1: (768-256-32)
+epoch -1 | train=0.024616 | val=0.019680 | mae=929.150675 | err=22.787% | berr=13.701% | lr=1.00e-03
+epoch  0 | train=0.019727 | val=0.019433 | mae=924.864540 | err=22.807% | berr=13.482% | lr=1.00e-03
+epoch  1 | train=0.019532 | val=0.019449 | mae=945.516152 | err=22.491% | berr=13.381% | lr=1.00e-03
+epoch  2 | train=0.019398 | val=0.019334 | mae=943.644689 | err=22.456% | berr=13.251% | lr=1.00e-03
+epoch  3 | train=0.019310 | val=0.019259 | mae=941.704716 | err=22.321% | berr=13.190% | lr=1.00e-03
+epoch  4 | train=0.019247 | val=0.019236 | mae=941.440036 | err=25.314% | berr=13.125% | lr=1.00e-03
+epoch  5 | train=0.019204 | val=0.019157 | mae=939.637451 | err=22.788% | berr=13.109% | lr=1.00e-03
+epoch  6 | train=0.019166 | val=0.019152 | mae=939.919519 | err=23.517% | berr=13.157% | lr=1.00e-03
+epoch  7 | train=0.019140 | val=0.019149 | mae=939.968607 | err=21.930% | berr=13.179% | lr=1.00e-03
+
+
+
+--------------------------------------------------
+Results of cnn vs optic (8+0.1, NULL, NULL, gm2001.bin):
+Elo: 127.43 +/- 27.77, nElo: 139.95 +/- 27.85
+LOS: 100.00 %, DrawRatio: 36.12 %, PairsRatio: 4.03
+Games: 598, Wins: 370, Losses: 160, Draws: 68, Points: 404.0 (67.56 %)
+Ptnml(0-2): [21, 17, 108, 37, 116], WL/DD Ratio: 14.43
+LLR: 2.95 (100.2%) (-2.94, 2.94) [0.00, 5.00]
+--------------------------------------------------

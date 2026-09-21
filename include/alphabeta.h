@@ -4,6 +4,7 @@
 #include "chess_logic.h"
 #include "types.h"
 #include "eval.h"
+#include "cnn_eval.h"
 
 typedef struct {
     int max_depth;
@@ -17,6 +18,7 @@ typedef struct {
     int quiesce_inodes;
     bool search_interrupted;
     Move killer_moves[2][MAX_SEARCH_PLY];
+    CNN *cnn;
 } SearchContext;
 
 Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color color, int max_depth, double max_time);

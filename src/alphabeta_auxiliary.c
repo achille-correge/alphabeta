@@ -6,6 +6,7 @@
 #include "types.h"
 #include "chess_logic.h"
 #include "eval.h"
+#include "cnn_eval.h"
 #include "alphabeta.h"
 #include "bitboards_moves.h"
 #include "debug_functions.h"
@@ -37,6 +38,19 @@ Score negamax_score(PositionList *board_history)
         return -eval(board_history);
     }
 }
+
+Score cnn_negamax_score(CNN *cnn, PositionList *board_history)
+{
+    if (board_history->board_s->player == WHITE)
+    {
+        return cnn_eval(cnn, board_history);
+    }
+    else
+    {
+        return -cnn_eval(cnn, board_history);
+    }
+}
+
 
 void insert_killer_move(Move killer_moves[2][MAX_SEARCH_PLY], Move move, int depth)
 {
@@ -128,7 +142,11 @@ Score quiesce(SearchContext *ctx, int alpha, int beta, int depth, PositionList *
     // printf("QS Depth: %d, Nodes: %d\n", depth, *nodes);
     // 1. ÉVALUATION STATIQUE (Stand Pat)
     // C'est le score si on décidait d'arrêter les échanges ici.
-    Score stand_pat = negamax_score(board_history);
+    
+    // Score stand_pat = negamax_score(board_history);
+    Score stand_pat = cnn_negamax_score(ctx->cnn, board_history);
+
+
     BoardState *board_s = board_history->board_s;
     Color color = board_s->player;
     ctx->quiesce_nodes++;

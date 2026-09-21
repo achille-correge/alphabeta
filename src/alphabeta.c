@@ -6,6 +6,7 @@
 #include "types.h"
 #include "chess_logic.h"
 #include "eval.h"
+#include "cnn_eval.h"
 #include "alphabeta.h"
 #include "bitboards_moves.h"
 #include "debug_functions.h"
@@ -184,12 +185,16 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
     // double nps;
     double total_nodes;
     double total_nps;
+    CNN cnn_val;
+    CNN *cnn = &cnn_val;
+    cnn_init(cnn, "/usr/local/share/felabot/cnn_18_3232_16_int8.onnx");
     SearchContext ctx = {
         .max_depth = 1,
         .table = tt,
         .start_clk = glob_start,
         .max_time = max_time,
-        .killer_moves = { {empty_move()} }
+        .killer_moves = { {empty_move()} },
+        .cnn = cnn
     };
     for (int i = 1; i <= max_depth; i++)
     {

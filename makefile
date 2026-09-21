@@ -2,7 +2,10 @@
 CC = gcc
 
 # Define the compiler flags
-CFLAGS = -Wall -Iinclude -march=native -O3
+CFLAGS = -Wall -Iinclude -I/usr/local/include/onnxruntime -march=native -O3
+
+LDFLAGS = -L/usr/local/lib
+LDLIBS = -lonnxruntime
 
 # Define the source files
 SRCS = $(filter-out src/make_magic.c src/make_zobrist.c, $(wildcard src/*.c))
@@ -15,7 +18,7 @@ OBJS = $(patsubst src/%.c, $(OBJ_DIR)/%.o, $(SRCS))
 
 # Define the output directory and executable name
 BUILD_DIR = builds
-EXECUTABLE = $(BUILD_DIR)/felabot_2.1.7-optic
+EXECUTABLE = $(BUILD_DIR)/felabot_2.2.0_cnn
 
 # Define the default target
 all: $(EXECUTABLE)
@@ -26,7 +29,7 @@ $(BUILD_DIR) $(OBJ_DIR):
 
 # Rule to link the object files into the executable
 $(EXECUTABLE): $(OBJS) | $(BUILD_DIR) $(OBJ_DIR)
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 # Rule to compile the source files into object files
 $(OBJ_DIR)/%.o: src/%.c | $(OBJ_DIR)

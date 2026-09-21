@@ -1,4 +1,12 @@
-VERSION STABLE / PERFORMANTE (v2.1) :
+17/09/2026 : J'ai bypass les TODO précédents (toujours à relire et à faire plus tard)
+
+v2.2 objectif : avoir un nn (cnn ou nnue) plus performant que l'ancienne éval
+
+v2.1.0: 
+    - évaluation via un cnn (18*8*8 32 32 16 1, int8) +127.43 +/- 27.77, mais de 6M nps à 200k 
+
+
+TODO: VERSION STABLE / PERFORMANTE (v2.1) :
     - faire gaffe aux fail high et fail low
     - Fix la pawn structure eval parce que c'est pas ça
     - Ne pas se trimbaler l'historique partout et utiliser uniquement une table d'historique (mais continuer de faire des copies, c"est plus simple)
@@ -15,9 +23,6 @@ VERSION STABLE / PERFORMANTE (v2.1) :
 
     - NN MCTS / eval NNUE
 
-
-
-// Historique des changements
 
 v2.1.7 Negamax refactor - objectif 0 elo
     - Fix bug Sur quand on check le temps pour syop. Mtn il le fait vraiment 1 sur 128 nodes. Ça améliore un peu les nps (pas de comparaison brute mais ça se voit)

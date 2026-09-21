@@ -1,0 +1,103 @@
+=== 18_3232_16 int8 ===
+mean : 13.861 us
+min  : 13.315 us
+p50  : 13.775 us
+p95  : 13.936 us
+p99  : 18.355 us
+max  : 635.281 us
+
+=== 18_3232_16 fp32 ===
+mean : 25.958 us
+min  : 25.357 us
+p50  : 25.838 us
+p95  : 26.069 us
+p99  : 28.253 us
+max  : 1027.611 us
+
+=== 18_3232_16 QUAL BENCHMARK ===
+MAE 8v32:   37.120789
+LOSS 8v32:  0.000618
+FP32 MAE:   850.654 cp
+INT8 MAE:   862.579 cp
+FP32 LOSS:  0.012307
+INT8 LOSS:  0.013424
+Delta MAE:  +11.926 cp
+Delta LOSS: +0.001117
+
+=== 18_323232_16 int8 ===
+mean : 17.210 us
+min  : 16.581 us
+p50  : 17.152 us
+p95  : 17.333 us
+p99  : 18.334 us
+max  : 163.634 us
+
+=== 18_323232_16 fp32 ===
+mean : 34.140 us
+min  : 33.212 us
+p50  : 33.973 us
+p95  : 34.313 us
+p99  : 37.530 us
+max  : 630.774 us
+
+=== 18_323232_16 QUAL BENCHMARK ===
+MAE 8v32:   130.317688
+LOSS 8v32:  0.005721
+FP32 MAE:   831.495 cp
+INT8 MAE:   887.027 cp
+FP32 LOSS:  0.010832
+INT8 LOSS:  0.016658
+Delta MAE:  +55.532 cp
+Delta LOSS: +0.005826
+
+=== 18_326432_16 int8 ===
+mean : 21.487 us
+min  : 20.839 us
+p50  : 21.409 us
+p95  : 21.590 us
+p99  : 23.274 us
+max  : 181.748 us
+
+=== 18_326432_16 fp32 ===
+mean : 48.535 us
+min  : 47.359 us
+p50  : 48.280 us
+p95  : 48.851 us
+p99  : 53.279 us
+max  : 1076.104 us
+
+=== 18_326432_16 QUAL BENCHMARK ===
+MAE 8v32:   46.296772
+LOSS 8v32:  0.000802
+FP32 MAE:   824.245 cp
+INT8 MAE:   838.224 cp
+FP32 LOSS:  0.010344
+INT8 LOSS:  0.010857
+Delta MAE:  +13.980 cp
+Delta LOSS: +0.000513
+
+=== 18_3264646432_16 int8 ===
+mean : 40.533 us
+min  : 39.554 us
+p50  : 40.345 us
+p95  : 40.666 us
+p99  : 43.872 us
+max  : 730.911 us
+
+=== 18_3264646432_16 fp32 ===
+mean : 108.465 us
+min  : 105.907 us
+p50  : 107.891 us
+p95  : 110.045 us
+p99  : 118.521 us
+max  : 913.132 us
+
+=== 18_3264646432_16 QUAL BENCHMARK ===
+MAE 8v32:   75.375877
+LOSS 8v32:  0.002373
+FP32 MAE:   769.493 cp
+INT8 MAE:   797.158 cp
+FP32 LOSS:  0.008355
+INT8 LOSS:  0.010321
+Delta MAE:  +27.664 cp
+Delta LOSS: +0.001966

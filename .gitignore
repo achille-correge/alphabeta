@@ -1,3 +1,6 @@
 .vscode
 builds
 tests
+*__pycache__
+nn/models
+nn/training-data
