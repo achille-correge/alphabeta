@@ -1,20 +1,29 @@
 ## About this project
 
-This repo is an alphabeta-based chess engine that I made. It works with some pseudo UCI commands (I didn't properly implement UCI yet, the go command wtime/btime give the time to check the next move).
+This repo is an alphabeta-based chess engine that I made. It works with some UCI commands (I haven't properly implemented UCI yet, a lot of very useful parameters are missing).
 There are still a lot of things to do, it is not finished at all!
 
 I took some inspirations in [the chess programming wiki](https://www.chessprogramming.org) and also for some things from [Sebastian Lague chess programing youtube series](https://www.youtube.com/watch?v=_vqlIPDR2TU&list=PLFt_AvWsXl0cvHyu32ajwh2qU1i6hl77c).
 
+You can see it playing (or even maybe have the chance to play with it) with the username [@felabot](https://lichess.org/@/felabot/all) on [lichess](https://lichess.org/@/felabot/all).
+
 
 ## To run the project
 ### requirements
+
 You have to install libonnxruntime-dev
+
+The gcc pipeline
+
 ### Running it
-Have a cnn in `/usr/local/share/felabot/cnn_18_3232_16_int8.onnx`
+* Have a cnn in `/usr/local/share/felabot/cnn_18_3232_16_int8.onnx`
 
 It can be created via all the python files in `nn/cnn_src`.
 
 I might update the weights later and modify the make so it automatically installs it at the right place.
+
+* `make`
+* The binary is in `builds` and runs (with uci)
 
 ## Features
 * UCI basic compatibility (not much options though)
@@ -29,6 +38,6 @@ I might update the weights later and modify the make so it automatically install
 ## To do
 * A lot, see [TODO.txt](./TODO.txt)
 * Update cnn to nnue
-* Some code cleaning and optimizations
+* Some code cleaning and optimizations, better UCI handling
 * And a lot of chess optimizations (again, see [TODO.txt](./TODO.txt))
 * In the future another alphazero like MC-NN based engine

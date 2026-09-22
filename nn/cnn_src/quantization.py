@@ -241,9 +241,9 @@ def benchmark_quality(
     print( f"Delta MAE:  {mae_int8 - mae_fp32:+.3f} cp" )
     print( f"Delta LOSS: {loss_int8 - loss_fp32:+.6f}" )
 
-l_fp32onxx = ("nn/models/onnx/cnn_18_3232_16.onnx", "nn/models/onnx/cnn_18_323232_16.onnx", "nn/models/onnx/cnn_18_326432_16.onnx", "nn/models/onnx/cnn_18_3264646432_16.onnx")
-l_preprocessed = ("nn/models/onnx/preprocessed/cnn_18_3232_16.onnx", "nn/models/onnx/preprocessed/cnn_18_323232_16.onnx", "nn/models/onnx/preprocessed/cnn_18_326432_16.onnx", "nn/models/onnx/preprocessed/cnn_18_3264646432_16.onnx")
-l_int8onxx = ("nn/models/onnx/cnn_18_3232_16_int8.onnx", "nn/models/onnx/cnn_18_323232_16_int8.onnx", "nn/models/onnx/cnn_18_326432_16_int8.onnx", "nn/models/onnx/cnn_18_3264646432_16_int8.onnx")
+l_fp32onxx = ("nn/models/cnn/onnx/cnn_18_3232_16.onnx", "nn/models/cnn/onnx/cnn_18_323232_16.onnx", "nn/models/cnn/onnx/cnn_18_326432_16.onnx", "nn/models/cnn/onnx/cnn_18_3264646432_16.onnx")
+l_preprocessed = ("nn/models/cnn/onnx/preprocessed/cnn_18_3232_16.onnx", "nn/models/cnn/onnx/preprocessed/cnn_18_323232_16.onnx", "nn/models/cnn/onnx/preprocessed/cnn_18_326432_16.onnx", "nn/models/cnn/onnx/preprocessed/cnn_18_3264646432_16.onnx")
+l_int8onxx = ("nn/models/cnn/onnx/cnn_18_3232_16_int8.onnx", "nn/models/cnn/onnx/cnn_18_323232_16_int8.onnx", "nn/models/cnn/onnx/cnn_18_326432_16_int8.onnx", "nn/models/cnn/onnx/cnn_18_3264646432_16_int8.onnx")
 model_names = ("18_3232_16", "18_323232_16", "18_326432_16", "18_3264646432_16")
 
 def quantize_models(models_idx):
@@ -311,8 +311,8 @@ def inspect_onnx(path):
                 "outputs =", list(node.output),
             )
 
-# inspect_onnx("nn/models/onnx/cnn_18_323232_16.onnx")
-# inspect_onnx("nn/models/onnx/cnn_18_323232_16_int8.onnx")
+# inspect_onnx("nn/models/cnn/onnx/cnn_18_323232_16.onnx")
+# inspect_onnx("nn/models/cnn/onnx/cnn_18_323232_16_int8.onnx")
 
 # quantize_models((0,1,2,3))
 benchmark((0,1,2,3))

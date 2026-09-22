@@ -167,7 +167,6 @@ def board_to_tensor(board):
 
     return x
 
-
 def parse_eval(comment):
     """
     Extrait l'évaluation Lichess d'un commentaire PGN.
@@ -210,6 +209,30 @@ def position_split(board):
 
     return "test"
 
+def iter_pgn_games_with_eval(pgn_file):
+    """
+    Lit le fichier en brut et ne donne à python-chess
+    que les parties contenant [%eval.
+    """
+
+    with open(pgn_file, "rb") as f:
+        current = bytearray()
+
+        for line in f:
+            # Début d'une nouvelle partie
+            if line.startswith(b"[Event ") and current:
+                if b"[%eval " in current:
+                    yield bytes(current)
+
+                current.clear()
+
+            current.extend(line)
+
+        # Dernière partie
+        if current and b"[%eval " in current:
+            yield bytes(current)
+
+
 def extract_positions(pgn_file, split=None, max_positions=None):
     """
     Générateur qui lit le PGN partie par partie
@@ -221,29 +244,29 @@ def extract_positions(pgn_file, split=None, max_positions=None):
     """
     count = 0
 
-    with open(pgn_file, "r", encoding="utf-8") as f:
+    for raw_game in iter_pgn_games_with_eval(pgn_file):
 
-        while True:
-            game = chess.pgn.read_game(f)
-
-            if game is None:
-                break
-
-            board = game.board()
-
-            for node in game.mainline():
-                board.push(node.move)
-
-                if split is not None:
-                    if position_split(board) != split:
-                        continue
-
-                score = parse_eval(node.comment)
-                if score is not None:
-                    count += 1
-                    yield board_to_tensor(board), score
-                    if (max_positions is not None and count >= max_positions):
-                        return
+        game = chess.pgn.read_game(
+            io.StringIO(raw_game.decode("utf-8"))
+        )
+        if game is None:
+            break
+        
+        board = game.board()
+        for node in game.mainline():
+            comment = node.comment
+            if "[%eval " not in comment:
+                continue
+            board.push(node.move)
+            if split is not None:
+                if position_split(board) != split:
+                    continue
+            score = parse_eval(node.comment)
+            if score is not None:
+                count += 1
+                yield board_to_tensor(board), score
+                if (max_positions is not None and count >= max_positions):
+                    return
 
 def preprocess_training_data(pgn_file, input_file, target_file, N):
     inputs = np.zeros((N, 8, 8, 18), dtype=np.float32)
@@ -298,8 +321,8 @@ def export_model(input_model_filename, model, output_model_filename):
 #     10_000_000
 #     )
 
-pt_models_fn = ("nn/models/cnn_18_3232_16.pt", "nn/models/cnn_18_323232_16.pt", "nn/models/cnn_18_326432_16.pt", "nn/models/cnn_18_3264646432_16.pt")
+pt_models_fn = ("nn/models/cnn/cnn_18_3232_16.pt", "nn/models/cnn/cnn_18_323232_16.pt", "nn/models/cnn/cnn_18_326432_16.pt", "nn/models/cnn/cnn_18_3264646432_16.pt")
 models = (Net3232(), Net323232(), Net326432(), Net3264646432())
-onnx_models_fn = ("nn/models/onnx/cnn_18_3232_16.onnx", "nn/models/onnx/cnn_18_323232_16.onnx", "nn/models/onnx/cnn_18_326432_16.onnx", "nn/models/onnx/cnn_18_3264646432_16.onnx")
+onnx_models_fn = ("nn/models/cnn/onnx/cnn_18_3232_16.onnx", "nn/models/cnn/onnx/cnn_18_323232_16.onnx", "nn/models/cnn/onnx/cnn_18_326432_16.onnx", "nn/models/cnn/onnx/cnn_18_3264646432_16.onnx")
 # for i in range(len(models)):
 #     export_model(pt_models_fn[i], models[i], onnx_models_fn[i])

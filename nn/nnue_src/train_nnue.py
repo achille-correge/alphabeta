@@ -1,6 +1,6 @@
 from nnue import (
     Nnue128,
-    Nnue256
+    Nnue256x2_HKP
 )
 import torch
 import torch.optim
@@ -29,10 +29,23 @@ class MyDataset(Dataset):
         return len(self.y)
 
     def __getitem__(self, idx):
-        x = torch.from_numpy(self.X[idx].copy())
+        x = torch.from_numpy(self.X[idx].copy()).long()
         y = torch.tensor([self.y[idx]*100], dtype=torch.float32)
 
         return x, y
+
+class CyclicWindowDataset(Dataset):
+    def __init__(self, dataset, start, size):
+        self.dataset = dataset
+        self.start = start
+        self.size = min(size, len(dataset))
+
+    def __len__(self):
+        return self.size
+
+    def __getitem__(self, idx):
+        real_idx = (self.start + idx) % len(self.dataset)
+        return self.dataset[real_idx]
 
 def limit_dataset(dataset, max_size=None):
     if max_size is None:
@@ -43,18 +56,17 @@ def limit_dataset(dataset, max_size=None):
         range(min(max_size, len(dataset)))
     )
 
-def loaders(
-        input_file, target_file,
-        split1=90, split2=10,
-        max_train_size = None, max_val_size = None):
-
-    # X=np.load(input_file)
-    # print(X.shape)
+def dataset_loader(
+    input_file, target_file,
+    split1=90, split2=10,
+    max_train_size=None,
+    max_val_size=None
+):
     dataset = MyDataset(input_file, target_file)
     n = len(dataset)
-    n_train = int(split1/100 * n)
-    n_val = int(split2/100 * n)
-    n_test = n-n_train-n_val
+    n_train = int(split1 / 100 * n)
+    n_val = int(split2 / 100 * n)
+    n_test = n - n_train - n_val
 
     generator = torch.Generator().manual_seed(42)
 
@@ -67,14 +79,6 @@ def loaders(
     train_dataset = limit_dataset(train_dataset, max_train_size)
     val_dataset = limit_dataset(val_dataset, max_val_size)
 
-    train_loader = DataLoader(
-        train_dataset,
-        batch_size=BATCH_SIZE,
-        shuffle=True,
-        num_workers=4,
-        pin_memory=torch.cuda.is_available()
-    )
-
     val_loader = DataLoader(
         val_dataset,
         batch_size=BATCH_SIZE,
@@ -83,8 +87,7 @@ def loaders(
         pin_memory=torch.cuda.is_available()
     )
 
-    return train_loader, val_loader
-
+    return train_dataset, val_loader
 
 def train_epoch(net, loader, optimizer, criterion, device, n_positions, is_double_pov):
     net.train()
@@ -98,8 +101,11 @@ def train_epoch(net, loader, optimizer, criterion, device, n_positions, is_doubl
         inputs = inputs.to(device)
         targets = targets.to(device)
 
+        indices_us = inputs[:, 0, :]
+        indices_them = inputs[:, 1, :]
+
         optimizer.zero_grad(set_to_none=True)
-        predictions = net(inputs)
+        predictions = net(indices_us, indices_them)
 
         pred_wdl = torch.sigmoid(predictions / CP_SCALE)
         target_wdl = torch.sigmoid(targets / CP_SCALE)
@@ -115,7 +121,7 @@ def train_epoch(net, loader, optimizer, criterion, device, n_positions, is_doubl
         running_loss += loss.item()
 
         if batch_count%N_BATCH_PRINT == 0:
-            print(f"Batch: {batch_count} (pos: {batch_count*BATCH_SIZE} / {n_positions}, {round(batch_count*BATCH_SIZE*00/n_positions, 2)}%), Loss: {running_loss/N_BATCH_PRINT:.6f}")
+            print(f"Batch: {batch_count} (pos: {batch_count*BATCH_SIZE} / {EPOCH_SIZE}, {round(batch_count*BATCH_SIZE*100/EPOCH_SIZE, 2)}%), Loss: {running_loss/N_BATCH_PRINT:.6f}")
             running_loss = 0.
 
     return total_loss / total_n
@@ -134,8 +140,10 @@ def evaluate(net, loader, split, criterion, device, n_positions):
         for inputs, targets in loader:
             inputs = inputs.to(device)
             targets = targets.to(device)
+            indices_us = inputs[:, 0, :]
+            indices_them = inputs[:, 1, :]
 
-            predictions = net(inputs)
+            predictions = net(indices_us, indices_them)
 
             pred_wdl = torch.sigmoid(predictions / CP_SCALE)
             target_wdl = torch.sigmoid(targets / CP_SCALE)
@@ -178,12 +186,16 @@ if torch.cuda.is_available():
 
 filename = "nn/training-data/lichess_db_standard_rated_2017-01.pgn"
 
-N_TRAIN = 9_000_000
-N_VAL   = 1_000_000
+N_TRAIN = 98_000_000
+N_VAL   = 2_000_000
+SPLIT1  = N_TRAIN / (N_TRAIN+N_VAL) * 100
+SPLIT2  = N_VAL / (N_TRAIN+N_VAL) * 100
+EPOCH_SIZE = 10_000_000  # Pseudo epoch size for cool purposes
 BATCH_SIZE = 4096
-N_BATCH_PRINT = (100_000_000 / BATCH_SIZE)
+N_BATCH_PRINT = (10_000_000 // BATCH_SIZE)
 
-EPOCHS = 12
+START_EPOCH_COUNT = 0
+EPOCHS = 30
 
 MODELS_TO_TRAIN_IDX = [1]
 
@@ -192,7 +204,7 @@ np.random.seed(42)
 
 
 net0 = Nnue128().to(device)
-net1 = Nnue256().to(device)
+net1 = Nnue256x2_HKP().to(device)
 
 criterion = nn.MSELoss()
 CP_SCALE = 400.0
@@ -202,12 +214,12 @@ CP_SCALE = 400.0
 best_val_loss = float("inf")
 
 nets = (net0, net1)
-names = ("nnue_768_128_32.pt", "nnue_768_256_32.pt")
+names = ("nnue_768_128_32.pt", "nnue_HKP_256_3232.pt")
 
-train_loader, val_loader = loaders(
-    "nn/training-data/pos_nnue_tensors_10M.npy",
-    "nn/training-data/evals_10M.npy",
-    split1=90, split2=10,
+train_dataset, val_loader = dataset_loader(
+    "nn/training-data/idx_nnue_HalfKP_95M.npy",
+    "nn/training-data/evals_95M.npy",
+    split1=SPLIT1, split2=SPLIT2,
     max_train_size=N_TRAIN, max_val_size=N_VAL
 )
 
@@ -230,7 +242,21 @@ for i in MODELS_TO_TRAIN_IDX:
     net = load_nn(f"nn/models/nnue/{name}", net)
     best_val_loss = np.inf
 
-    for epoch in range(1, EPOCHS):
+    for epoch in range(START_EPOCH_COUNT, START_EPOCH_COUNT+EPOCHS):
+        start = (epoch * EPOCH_SIZE) % len(train_dataset)
+        print(start)
+        epoch_dataset = CyclicWindowDataset(
+            train_dataset,
+            start=start,
+            size=EPOCH_SIZE
+        )
+        train_loader = DataLoader(
+            epoch_dataset,
+            batch_size=BATCH_SIZE,
+            shuffle=True,
+            num_workers=4,
+            pin_memory=torch.cuda.is_available()
+        )
 
         train_loss = train_epoch(net, train_loader, optimizer, criterion, device, N_TRAIN, False)
         val = evaluate(net, val_loader, "val", criterion, device, N_VAL)
