@@ -3,9 +3,13 @@ import numpy as np
 # To read input
 import chess
 import chess.pgn
+
 import re
 import io
 import zlib
+import zstandard as zstd
+import json
+from pathlib import Path
 
 # For model
 import torch
@@ -31,20 +35,28 @@ PIECE_TO_CHANNEL = {
 # 10 canaux
 PIECE_TO_CHANNEL_HKP = {
     (chess.WHITE, chess.PAWN):   0,
-    (chess.WHITE, chess.KNIGHT): 1,
-    (chess.WHITE, chess.BISHOP): 2,
-    (chess.WHITE, chess.ROOK):   3,
-    (chess.WHITE, chess.QUEEN):  4,
+    (chess.WHITE, chess.KNIGHT): 2,
+    (chess.WHITE, chess.BISHOP): 4,
+    (chess.WHITE, chess.ROOK):   6,
+    (chess.WHITE, chess.QUEEN):  8,
 
-    (chess.BLACK, chess.PAWN):   5,
-    (chess.BLACK, chess.KNIGHT): 6,
-    (chess.BLACK, chess.BISHOP): 7,
-    (chess.BLACK, chess.ROOK):   8,
+    (chess.BLACK, chess.PAWN):   1,
+    (chess.BLACK, chess.KNIGHT): 3,
+    (chess.BLACK, chess.BISHOP): 5,
+    (chess.BLACK, chess.ROOK):   7,
     (chess.BLACK, chess.QUEEN):  9,
 }
 
 NUM_FEATURES_HKP = 64 * 640
 PAD_IDX_HKP = NUM_FEATURES_HKP
+
+SHUFFLE_RECORD_DTYPE = np.dtype([
+    ("key_hi", np.uint64),
+    ("key_lo", np.uint64),
+    ("x", np.int32, (2, 32)),
+    ("y", np.float32),
+])
+
 
 class Nnue128(nn.Module):
     def __init__(self):
@@ -121,11 +133,19 @@ class Nnue256x2_HKP(nn.Module):
         self.padding_idx = PAD_IDX_HKP
 
         self.ft = nn.Embedding(self.num_features + 1, 256, padding_idx=self.padding_idx)
-        self.bias = nn.Parameter(torch.zeros(256))
+        self.bias = nn.Parameter(torch.full((256,), 1.))
 
         self.hl2 = nn.Linear(512, 32)
         self.hl3 = nn.Linear(32,32)
         self.fc = nn.Linear(32, 1)
+
+        # Important : init beaucoup plus petite du feature transformer
+        # nn.init.normal_(self.ft.weight, mean=0.0, std=1.)
+        # nn.init.normal_(self.hl2.weight, mean=0.0, std=0.01)
+        # self.hl2.bias = nn.Parameter(torch.full((32,), 20.))
+        # # normal_() a aussi modifié la ligne de padding, donc on la remet explicitement à zéro.
+        # with torch.no_grad():
+        #     self.ft.weight[self.padding_idx].zero_()
 
     def accumulator(self, indices):
         return (
@@ -133,23 +153,55 @@ class Nnue256x2_HKP(nn.Module):
             + self.bias
         )
 
-    def forward(self, indices_us, indices_them):
+    def forward(self, indices_w, indices_b):
         # indices: (batch, 2*max_pieces=2*32)
-        x_us = self.accumulator(indices_us)           # i_us   -> (batch, 256) (clamp c'est du relu borné)
-        x_them = self.accumulator(indices_us)          # i_them -> (batch, 256)
-
-        x = torch.clamp(torch.cat((x_us, x_them), dim=1), 0, 1)    # x_us.x_them -> (batch, 256)
-        x = torch.clamp(self.hl2(x), 0, 1)                         # x           -> (batch, 32)
-        x = torch.clamp(self.hl3(x), 0, 1)                         # x           -> (batch, 32)
-
-        return self.fc(x)
+        x_w = self.accumulator(indices_w)           # i_us   -> (batch, 256) (clamp c'est du relu borné)
+        x_b = self.accumulator(indices_b)       # i_them -> (batch, 256)
+#
+        x1 = F.relu(torch.cat((x_w, x_b), dim=1))
+        x2 = F.relu(self.hl2(x1))
+        x3 = F.relu(self.hl3(x2))
+        #x = torch.clamp(torch.cat((x_us, x_them), dim=1), 0, 100)    # x_us.x_them -> (batch, 256)
+        #x = torch.clamp(self.hl2(x), 0, 100)                         # x           -> (batch, 32)
+        #x = torch.clamp(self.hl3(x), 0, 100)                         # x           -> (batch, 32)
         
-    def forward_accumulator(self, acc_us, acc_them):
-        x = torch.cat((acc_us, acc_them), dim=1)
+        #ft = torch.cat((x_us, x_them), dim=1)
+#
+        #x1 = torch.clamp(ft, 0, 100)
+#
+        #hl2 = self.hl2(x1)
+        #x2 = torch.clamp(hl2, 0, 100)
+#
+        #hl3 = self.hl3(x2)
+        #x3 = torch.clamp(hl3, 0, 100)
+#
+#        print(
+#            "FT   <= 0:", (ft <= 0).float().mean().item() * 100,
+#            "% >= 100:", (ft >= 100).float().mean().item() * 100
+#        )
+#        print(
+#            "HL2  <= 0:", (hl2 <= 0).float().mean().item() * 100,
+#            "% >= 100:", (hl2 >= 100).float().mean().item() * 100
+#        )
+#        print(
+#            "HL3  <= 0:", (hl3 <= 0).float().mean().item() * 100,
+#            "% >= 100:", (hl3 >= 100).float().mean().item() * 100
+#        )
+#        print("FT >= 100 :", (ft >= 100).float().mean().item())
+#        print("HL2 >= 100:", (hl2 >= 100).float().mean().item())
+#        print("HL3 >= 100:", (hl3 >= 100).float().mean().item())
+        return self.fc(x3)
+        
+    def forward_accumulator(self, acc_w, acc_b):
+        x = torch.cat((acc_w, acc_b), dim=1)
 
-        x = torch.clamp(x, 0, 1)
-        x = torch.clamp(self.hl2(x), 0, 1)
-        x = torch.clamp(self.hl3(x), 0, 1)
+        x = F.relu(x)
+        x = F.relu(self.hl2(x))
+        x = F.relu(self.hl3(x))
+
+        # x = torch.clamp(x, 0, 1)
+        # x = torch.clamp(self.hl2(x), 0, 1)
+        # x = torch.clamp(self.hl3(x), 0, 1)
 
         return self.fc(x)
 
@@ -192,124 +244,395 @@ def board_to_HalfKP_idx(board):
         if piece.piece_type != chess.KING:
             row = chess.square_rank(square)
             col = chess.square_file(square)
-            channel = PIECE_TO_CHANNEL_HKP[(piece.color, piece.piece_type)]
-            x1[i] = 640*wk_idx+channel*64+(7 - row)*8+col
-            x2[i] = 640*bk_idx+channel*64+row*8+col
-        i+=1
+            channel_white_pov = PIECE_TO_CHANNEL_HKP[(piece.color, piece.piece_type)]
+            channel_black_pov = PIECE_TO_CHANNEL_HKP[(not piece.color, piece.piece_type)]
+            x1[i] = 640*wk_idx+channel_white_pov*64+(7 - row)*8+col
+            x2[i] = 640*bk_idx+channel_black_pov*64+row*8+col
+            i+=1
     return x
 
+def mate_weight(mate_in, bonus=1.0, tau=6.0):
+    n = np.abs(mate_in)
+    return 1.0 + bonus * np.exp(-(n - 1) / tau)
 
-def parse_eval(comment):
+def get_best_pv(evals, min_depth=20):
     """
-    Extrait l'évaluation Lichess d'un commentaire PGN.
-
-    Exemples:
-      [%eval 0.64]  -> 0.64
-      [%eval -5.02] -> -5.02
-      [%eval #-16]  -> -100
-      [%eval #12]   -> +100
+    Retourne la première PV de la meilleure évaluation admissible.
+    Meilleure eval = depth max, puis knodes max en tie-break.
     """
-    eval_re = re.compile(r"\[%eval\s+([^\]]+)\]")
-    match = eval_re.search(comment)
-
-    if match is None:
+    best_eval = max(
+        (e for e in evals if e.get("pvs")),
+        key=lambda e: (
+            e.get("depth", -1),
+            e.get("knodes", -1),
+        ),
+        default=None,
+    )
+    if best_eval is None:
+        return None
+    if best_eval.get("depth", 0) < min_depth:
         return None
 
-    value = match.group(1)
+    return best_eval["pvs"][0]
 
-    # Mat
-    if value.startswith("#"):
-        mate = int(value[1:])
-        return 100.0 if mate > 0 else -100.0
 
-    return float(value)
-
-def iter_pgn_games_with_eval(pgn_file):
+def get_score_and_move(pv, board, mate_score_cp=900):
     """
-    Lit le fichier en brut et ne donne à python-chess
-    que les parties contenant [%eval.
+    Retourne:
+        score_cp : eval en centipawns
+        best_move: chess.Move ou None
     """
+    # Eval
+    if "cp" in pv:
+        score_cp = pv["cp"]
+    elif "mate" in pv:
+        score_cp = mate_score_cp if pv["mate"] > 0 else -mate_score_cp
+        score_cp *= mate_weight(pv["mate"], 0.5)
+    else:
+        return None, None
 
-    with open(pgn_file, "rb") as f:
-        current = bytearray()
+    # Meilleur coup
+    best_move = None
+    line = pv.get("line")
+    if line:
+        first_uci = line.split(maxsplit=1)[0]
+        try:
+            best_move = board.parse_uci(first_uci)
+        except ValueError:
+            pass
 
-        for line in f:
-            # Début d'une nouvelle partie
-            if line.startswith(b"[Event ") and current:
-                if b"[%eval " in current:
-                    yield bytes(current)
+    return score_cp, best_move
 
-                current.clear()
-
-            current.extend(line)
-
-        # Dernière partie
-        if current and b"[%eval " in current:
-            yield bytes(current)
-
-def extract_positions(pgn_file, split=None, max_positions=None):
+def extract_positions(jsonl_zst_file, max_positions=None, min_depth=20, mate_score_cp=2300, return_move=False,):
     """
-    Générateur qui lit le PGN partie par partie
-    sans charger toute la BDD en RAM.
+    Lit lichess_db_eval.jsonl.zst en streaming.
 
-    Yield:
-        X : (8, 8, 18)
+    Yield par défaut:
+        X : HalfKP indexes
         y : évaluation en pions
+
+    Si return_move=True:
+        X, y, best_move
     """
+
     count = 0
+    dctx = zstd.ZstdDecompressor()
 
-    for raw_game in iter_pgn_games_with_eval(pgn_file):
+    invalid_board_count=0
+    filtered_eval=0
 
-        game = chess.pgn.read_game(
-            io.StringIO(raw_game.decode("utf-8"))
-        )
-        if game is None:
-            break
-        
-        board = game.board()
+    with open(jsonl_zst_file, "rb") as compressed:
+        with dctx.stream_reader(compressed) as reader:
+            text_stream = io.TextIOWrapper(reader, encoding="utf-8")
+            for line in text_stream:
+                try:
+                    data = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
 
-        for node in game.mainline():
-            comment = node.comment
-            if "[%eval " not in comment:
-                continue
-            board.push(node.move)
-            score = parse_eval(comment)
-            if score is None:
-                continue
-            # if split is not None:
-            #     if position_split(board) != split:
-            #         continue
+                fen = data.get("fen")
+                evals = data.get("evals")
+                if not fen or not evals:
+                    continue
 
-            count += 1
-            yield board_to_HalfKP_idx(board), score
-            if (max_positions is not None) and count >= max_positions:
+                # Choisit l'analyse pv de stockfish à utiliser
+                pv = get_best_pv(evals, min_depth=min_depth)
+                if pv is None:
+                    filtered_eval+=1
+                    continue
+
+                # Retourne le meilleur score et coup de cette pv
+                try:
+                    board = chess.Board(fen)
+                except ValueError:
+                    continue
+                if not board.is_valid():
+                    invalid_board_count += 1
+                    continue
+                score, best_move = get_score_and_move(pv, board, mate_score_cp=mate_score_cp)
+                if score is None:
+                    continue
+
+                count += 1
+                X = board_to_HalfKP_idx(board)
+                if(X[0][0] == 0):
+                    print()
+                    print(X)
+                    print(score)
+
+                if return_move:
+                    yield X, score, best_move
+                else:
+                    yield X, score
+
+                if ((max_positions is not None) and count >= max_positions):
+                    print(f"filtered evals: {filtered_eval} ({filtered_eval / max_positions *100}%)")
+                    print(f"invalid boards: {invalid_board_count} ({invalid_board_count / max_positions *100}%)")
                     return
 
-def preprocess_training_data(pgn_file, input_file, target_file, N):
-    inputs = np.zeros((N, 2, 32), dtype=np.int32)
-    targets = np.zeros(N, dtype=np.float32)
-    i=0
-    for tensor, score in extract_positions(pgn_file, max_positions=N):
-        inputs[i] = tensor
-        targets[i] = score
-        i+=1
-        if i%100000 == 0:
-            print(f"Processed: {i} / {N}, {round(i/N*100,2)}%")
-    np.save(input_file, inputs)
-    np.save(target_file, targets)
-    print("files saved")
+def flush_chunk_to_buckets(chunk, n, bucket_files, rng):
+    """
+    Donne une clé aléatoire 128 bits à chaque position du chunk
+    puis répartit les positions dans 256 buckets selon les
+    8 bits de poids fort de la clé.
+    """
+    data = chunk[:n]
 
-def count_positions_eval(filename):
-    motif = b'{ [%eval'
-    chunk_size = 1024 * 1024 * 1024  # 1 Gio
-    occurrences = 0
-    reste = b""
-    with open(filename, "rb") as f:
-        while chunk := f.read(chunk_size):
-            data = reste + chunk
-            occurrences += data.count(motif)
-            reste = data[-(len(motif) - 1):]    # Conserve les derniers octets pour détecter un motif qui serait coupé entre deux blocs.
-    print(occurrences)
+    # 128 bits aléatoires = 2 x uint64
+    data["key_hi"] = rng.bit_generator.random_raw(n)
+    data["key_lo"] = rng.bit_generator.random_raw(n)
+
+    # Les 8 bits de poids fort choisissent le bucket 0..255
+    bucket_ids = (
+        data["key_hi"] >> np.uint64(56)
+    ).astype(np.uint8)
+
+    # Regrouper les écritures par bucket pour éviter
+    # des milliers de petites écritures disque.
+    order = np.argsort(bucket_ids, kind="stable")
+
+    sorted_data = data[order]
+    sorted_bucket_ids = bucket_ids[order]
+
+    # Début de chaque groupe de bucket
+    starts = np.flatnonzero(
+        np.r_[True, sorted_bucket_ids[1:] != sorted_bucket_ids[:-1]]
+    )
+
+    ends = np.r_[starts[1:], len(sorted_data)]
+
+    for start, end in zip(starts, ends):
+        bucket = int(sorted_bucket_ids[start])
+
+        sorted_data[start:end].tofile(
+            bucket_files[bucket]
+        )
+
+def create_shuffle_buckets(
+    pgn_file,
+    tmp_dir,
+    N,
+    seed=42,
+    chunk_size=100_000,
+):
+    """
+    Lit les positions depuis extract_positions()
+    et les distribue aléatoirement dans 256 fichiers temporaires.
+
+    Retourne le nombre réel de positions écrites.
+    """
+
+    tmp_dir = Path(tmp_dir)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+
+    rng = np.random.default_rng(seed)
+
+    # "wb" et non "ab" :
+    # si on relance le preprocessing, on écrase les anciens buckets.
+    bucket_files = [
+        open(tmp_dir / f"bucket_{i:03d}.bin", "wb")
+        for i in range(256)
+    ]
+
+    chunk = np.empty(
+        chunk_size,
+        dtype=SHUFFLE_RECORD_DTYPE
+    )
+
+    n_chunk = 0
+    total = 0
+
+    try:
+        for tensor, score in extract_positions(
+            pgn_file,
+            max_positions=N
+        ):
+            chunk["x"][n_chunk] = tensor
+            chunk["y"][n_chunk] = score
+
+            n_chunk += 1
+            total += 1
+
+            if n_chunk == chunk_size:
+                flush_chunk_to_buckets(
+                    chunk,
+                    n_chunk,
+                    bucket_files,
+                    rng
+                )
+
+                n_chunk = 0
+
+            if total % 1_000_000 == 0:
+                print(
+                    f"Bucketisation: {total:,} / {N:,} "
+                    f"({total / N * 100:.2f}%)"
+                )
+
+        # Dernier chunk incomplet
+        if n_chunk > 0:
+            flush_chunk_to_buckets(
+                chunk,
+                n_chunk,
+                bucket_files,
+                rng
+            )
+        print(f"{total} positions extracted")
+
+    finally:
+        for f in bucket_files:
+            f.close()
+
+    print(f"Bucketisation terminée : {total:,} positions")
+
+    return total
+
+def buckets_to_training_data(
+    tmp_dir,
+    input_file,
+    target_file,
+    N,
+    delete_buckets=True,
+):
+    """
+    Trie chacun des 256 buckets selon la clé aléatoire 128 bits,
+    puis concatène les buckets dans les .npy définitifs.
+
+    L'ordre final équivaut à un tri global par clé aléatoire.
+    """
+
+    tmp_dir = Path(tmp_dir)
+
+    inputs = np.lib.format.open_memmap(
+        input_file,
+        mode="w+",
+        dtype=np.int32,
+        shape=(N, 2, 32)
+    )
+
+    targets = np.lib.format.open_memmap(
+        target_file,
+        mode="w+",
+        dtype=np.float32,
+        shape=(N,)
+    )
+
+    offset = 0
+
+    for bucket_id in range(256):
+        filename = tmp_dir / f"bucket_{bucket_id:03d}.bin"
+
+        data = np.fromfile(
+            filename,
+            dtype=SHUFFLE_RECORD_DTYPE
+        )
+
+        n = len(data)
+
+        if n == 0:
+            if delete_buckets:
+                filename.unlink()
+            continue
+
+        # np.lexsort :
+        # dernière clé = clé principale
+        #
+        # donc :
+        # key_hi en premier
+        # key_lo en cas d'égalité
+        order = np.lexsort((
+            data["key_lo"],
+            data["key_hi"],
+        ))
+
+        inputs[offset:offset+n] = data["x"][order]
+        targets[offset:offset+n] = data["y"][order]
+
+        offset += n
+
+        inputs.flush()
+        targets.flush()
+
+        print(
+            f"Bucket {bucket_id + 1}/256 : "
+            f"{offset:,} / {N:,} "
+            f"({offset / N * 100:.2f}%)"
+        )
+
+        # Une fois correctement copié dans le .npy,
+        # le bucket ne sert plus à rien.
+        if delete_buckets:
+            filename.unlink()
+
+    inputs.flush()
+    targets.flush()
+
+    del inputs
+    del targets
+
+    if offset != N:
+        raise RuntimeError(
+            f"Nombre de positions incorrect : "
+            f"{offset:,} écrites au lieu de {N:,}"
+        )
+
+    print(f"Dataset randomisé terminé : {offset:,} positions")
+
+# def preprocess_training_data(pgn_file, input_file, target_file, N):
+#     inputs = np.lib.format.open_memmap(input_file, mode="w+", dtype=np.int32, shape=(N, 2, 32))
+#     targets = np.lib.format.open_memmap(target_file, mode="w+", dtype=np.float32, shape=(N,))
+#     i = 0
+#     for tensor, score in extract_positions(pgn_file, max_positions=N):
+#         inputs[i] = tensor
+#         targets[i] = score
+#         i += 1
+#         if i % 100_000 == 0:
+#             print(f"Processed: {i} / {N}, {round(i / N * 100, 2)}%")
+#         # Force périodiquement l'écriture disque
+#         if i % 1_000_000 == 0:
+#             inputs.flush()
+#             targets.flush()
+# 
+#     inputs.flush()
+#     targets.flush()
+# 
+#     del inputs
+#     del targets
+# 
+#     print(f"{i} positions written in file")
+
+def preprocess_training_data(
+    pgn_file,
+    input_file,
+    target_file,
+    N,
+    tmp_dir,
+    seed=42,
+):
+    # Phase 1 :
+    # Lichess -> HalfKP -> random key -> 256 buckets
+    count = create_shuffle_buckets(
+        pgn_file=pgn_file,
+        tmp_dir=tmp_dir,
+        N=N,
+        seed=seed,
+    )
+
+    if count != N:
+        raise RuntimeError(
+            f"Seulement {count:,} positions extraites "
+            f"alors que {N:,} étaient demandées."
+        )
+
+    # Phase 2 :
+    # buckets triés -> .npy définitifs
+    buckets_to_training_data(
+        tmp_dir=tmp_dir,
+        input_file=input_file,
+        target_file=target_file,
+        N=count,
+        delete_buckets=True,
+    )
 
 def export_model(input_model_filename, model, output_model_filename):
     model.load_state_dict(torch.load(
@@ -332,17 +655,24 @@ def export_model(input_model_filename, model, output_model_filename):
     print(f"{input_model_filename} exported to {output_model_filename}")
 
 
-# count_positions_eval("nn/training-data/lichess_db_standard_rated_2018-06.pgn")
-
 # preprocess_training_data(
-#     "nn/training-data/lichess_db_standard_rated_2018-06.pgn",
-#     "nn/training-data/idx_nnue_HalfKP_95M.npy",
-#     "nn/training-data/evals_95M.npy",
-#     95_000_000
+#     "nn/training-data/lichess_db_eval.jsonl.zst",
+#     "nn/training-data/idx_nnue_HalfKP_350M.npy",
+#     "nn/training-data/evals_350M.npy",
+#     350_000_000
 # )
 
-pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232.pt")
-models = (Nnue128(), Nnue256x2_HKP())
-onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/onnx/nnue_HKP_256_3232.onnx")
+# preprocess_training_data(
+#     "nn/training-data/lichess_db_eval.jsonl.zst",
+#     "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy",
+#     "nn/training-data/evals_350M_shuffled.npy",
+#     350_000_000,
+#     tmp_dir="nn/training-data/shuffle_tmp",
+#     seed=42,
+# )
+
+# pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232.pt")
+# models = (Nnue128(), Nnue256x2_HKP())
+# onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/onnx/nnue_HKP_256_3232.onnx")
 # for i in [1]:
 #     export_model(pt_models_fn[i], models[i], onnx_models_fn[i])

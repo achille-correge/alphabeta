@@ -282,13 +282,16 @@ def preprocess_training_data(pgn_file, input_file, target_file, N):
     np.save(target_file, targets)
     print("files saved")
 
-def count_positions_eval():
-    # 77 947 805
+def count_positions_eval(filename):
     motif = b'{ [%eval'
-    filename = "nn/training-data/lichess_db_standard_rated_2017-01.pgn"
+    chunk_size = 1024 * 1024 * 1024  # 1 Gio
+    occurrences = 0
+    reste = b""
     with open(filename, "rb") as f:
-        contenu = f.read()
-    occurrences = contenu.count(motif)
+        while chunk := f.read(chunk_size):
+            data = reste + chunk
+            occurrences += data.count(motif)
+            reste = data[-(len(motif) - 1):]    # Conserve les derniers octets pour détecter un motif qui serait coupé entre deux blocs.
     print(occurrences)
 
 def export_model(input_model_filename, model, output_model_filename):
