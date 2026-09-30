@@ -2,7 +2,7 @@ import time
 import numpy as np
 import torch
 
-from cnn_eval import (
+from cnn import (
     Net3232,
     Net323232,
     Net326432,

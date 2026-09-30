@@ -7,6 +7,8 @@
 #include "chess_logic.h"
 #include "eval.h"
 #include "cnn_eval.h"
+#include "nnue/nnue_ft.h"
+#include "nnue/nnue_vnni.h"
 #include "alphabeta.h"
 #include "bitboards_moves.h"
 #include "debug_functions.h"
@@ -188,13 +190,21 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
     CNN cnn_val;
     CNN *cnn = &cnn_val;
     cnn_init(cnn, "/usr/local/share/felabot/cnn_18_3232_16_int8.onnx");
+    NnueFeatureTransformer ft_val;
+    NnueFeatureTransformer *ft = &ft_val;
+    nnue_ft_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/ft_acc_HKP_256_3232_v2.bin", ft );
+    NnueVnniHead head_val;
+    NnueVnniHead *head = &head_val;
+    nnue_vnni_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/head_vnni_nnue_HKP_256_3232_v2.bin", head );
     SearchContext ctx = {
         .max_depth = 1,
         .table = tt,
         .start_clk = glob_start,
         .max_time = max_time,
         .killer_moves = { {empty_move()} },
-        .cnn = cnn
+        .cnn = cnn,
+        .ft = ft,
+        .head = head
     };
     for (int i = 1; i <= max_depth; i++)
     {
@@ -241,5 +251,7 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
             break;
         }
     }
+    nnue_vnni_free(head);
+    nnue_ft_free(ft);
     return move;
 }

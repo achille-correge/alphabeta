@@ -1,33 +1,61 @@
-from cnn_eval import (
-    Net3232,
-    Net323232,
-    Net326432,
-    Net3264646432,
-    extract_positions
-)
-
 import time
 import numpy as np
 import os
+import struct
 
-
+import onnx
 import onnxruntime as ort
+from onnx import numpy_helper
 import torch
+from collections import Counter
+
+from onnxruntime.quantization import (
+    CalibrationDataReader,
+    CalibrationMethod,
+    QuantFormat,
+    QuantType,
+    quantize_static,
+)
+from onnxruntime.quantization.shape_inference import quant_pre_process
 
 INPUT_NAME = "input"
+INPUT_NALE_1 = "accumulator_white"
+INPUT_NAME_2 = "accumulator_black"
 
-N_WARMUP = 10_000
+N_WARMUP = 100_000
 N_BENCH = 1_000_000
 
+FT_MAGIC = b"NNUEFT01"
 
-def generatoror(input_file, target_file, max_positions):
-    inputs = np.load(input_file, mmap_mode='r')
-    targets = np.load(target_file, mmap_mode='r')
-    for i in range(max_positions):
-        x = np.asarray( inputs[i].copy(), dtype=np.float32, )
-        x = np.transpose(x, (2, 0, 1))
-        x = x[None, ...]
-        yield x, targets[i].copy()
+def position_generator(input_file, target_file, max_positions):
+    inputs = np.load(input_file, mmap_mode="r")
+    targets = np.load(target_file, mmap_mode="r")
+
+    n = min(max_positions, len(inputs))
+
+    for i in range(n):
+        # Attendu pour ton HalfKP :
+        # x.shape == (2, 32)
+        x = np.asarray(inputs[i])
+        target = targets[i].copy()
+
+        yield x, target
+
+def load_feature_transformer(filename):
+    with open(filename, "rb") as f:
+        magic = f.read(8)
+        if magic != FT_MAGIC:
+            raise ValueError(f"Invalid FT magic: {magic!r}")
+
+        num_features, hidden_size = struct.unpack("<II", f.read(8))
+        num_weights = num_features * hidden_size
+
+        weights = np.frombuffer( f.read(num_weights * 4),dtype="<f4"
+        ).reshape( num_features, hidden_size ).copy()
+
+        bias = np.frombuffer(f.read(hidden_size * 4), dtype="<f4").copy()
+
+    return weights, bias
 
 def sigmoid(x):
     return torch.sigmoid(torch.tensor(x))
@@ -39,32 +67,17 @@ def squared_sigmoid_error(a, b):
 # === Quantization ===
 # ====================
 
-from onnxruntime.quantization import (
-    CalibrationDataReader,
-    CalibrationMethod,
-    QuantFormat,
-    QuantType,
-    quantize_static,
-)
-from onnxruntime.quantization.shape_inference import quant_pre_process
-
 def preprocess_model(input_model_filename, output_model_filename):
     quant_pre_process(input_model_filename, output_model_filename)
 
 class ChessCalibrationDataReader(CalibrationDataReader):
-    def __init__(
-        self,
-        inputs_filename,
-        targets_filename,
-        n_samples,
-    ):
-        self.generator = iter(
-            generatoror(
-                inputs_filename,
-                targets_filename,
-                n_samples,
-            )
-        )
+    def __init__(self, inputs_filename, targets_filename, n_samples, feed_builder):
+        self.inputs_filename = inputs_filename
+        self.targets_filename = targets_filename
+        self.n_samples = n_samples
+        self.feed_builder = feed_builder
+
+        self.rewind()
 
     def get_next(self):
         try:
@@ -72,15 +85,23 @@ class ChessCalibrationDataReader(CalibrationDataReader):
         except StopIteration:
             return None
 
-        return {
-            "input": x
-        }
+        return self.feed_builder(x)
+
+    def rewind(self):
+        self.generator = iter(
+            position_generator(
+                self.inputs_filename,
+                self.targets_filename,
+                self.n_samples,
+            )
+        )
 
 def quantize_model(
     input_model_filename,
     output_model_filename,
     inputs_filename,
     targets_filename,
+    feed_builder,
     n_calibration_samples=100_000,
     calibrate_method=CalibrationMethod.MinMax,
 ):
@@ -88,6 +109,7 @@ def quantize_model(
         inputs_filename,
         targets_filename,
         n_calibration_samples,
+        feed_builder,
     )
 
     quantize_static(
@@ -97,15 +119,130 @@ def quantize_model(
 
         quant_format=QuantFormat.QDQ,
 
-        activation_type=QuantType.QInt8,
+        activation_type=QuantType.QUInt8,
         weight_type=QuantType.QInt8,
+
+        # Seulement les couches denses (pas la couche d'embedding)
+        op_types_to_quantize=[
+            "Gemm",
+            "MatMul",
+        ],
 
         calibrate_method=calibrate_method,
     )
 
+def remove_final_output_qdq(model_filename):
+    model = onnx.load(model_filename)
+    graph = model.graph
+
+    if len(graph.output) != 1:
+        raise RuntimeError(
+            f"Expected exactly one graph output, got {len(graph.output)}"
+        )
+
+    output_name = graph.output[0].name
+
+    # tensor name -> node qui le produit
+    producer = { output: node for node in graph.node for output in node.output }
+
+    # evaluation <- DequantizeLinear
+    dq = producer.get(output_name)
+
+    if dq is None or dq.op_type != "DequantizeLinear":
+        raise RuntimeError(
+            f"Final output {output_name!r} is not produced by DequantizeLinear"
+        )
+
+    # DequantizeLinear <- QuantizeLinear
+    q = producer.get(dq.input[0])
+
+    if q is None or q.op_type != "QuantizeLinear":
+        raise RuntimeError(
+            "Final DequantizeLinear is not fed by QuantizeLinear"
+        )
+
+    # QuantizeLinear <- Gemm
+    linear = producer.get(q.input[0])
+
+    if linear is None or linear.op_type not in ("Gemm", "MatMul"):
+        raise RuntimeError(
+            "Final QuantizeLinear is not fed by Gemm/MatMul"
+        )
+
+    print( "Removing final output QDQ:", linear.name, "->", q.name, "->", dq.name )
+
+    # Avant :
+    # Gemm -> evaluation_QuantizeLinear_Input -> QuantizeLinear -> DequantizeLinear -> evaluation
+    # Après :
+    # Gemm -> evaluation
+
+    linear.output[0] = output_name
+
+    graph.node.remove(q)
+    graph.node.remove(dq)
+
+    # Les scale / zero-point de la sortie Q8 ne servent plus.
+    q_params = set(q.input[1:])
+
+    for init in list(graph.initializer):
+        if init.name in q_params:
+            graph.initializer.remove(init)
+
+    onnx.checker.check_model(model)
+    onnx.save(model, model_filename)
+
 # ====================
 # === Benchmarking ===
 # ====================
+
+FULL_INPUT_W = "input"
+FULL_INPUT_B = "indices_b"
+HEAD_INPUT_W = "accumulator_white"
+HEAD_INPUT_B = "accumulator_black"
+
+def make_full_feed(x):
+    # x.shape == (2, 32)
+
+    indices_w = np.asarray(x[0], dtype=np.int32)[None, :]
+    indices_b = np.asarray(x[1], dtype=np.int32)[None, :]
+
+    return {
+        FULL_INPUT_W: indices_w,
+        FULL_INPUT_B: indices_b,
+    }
+
+def make_head_feed(x, ft_weights, ft_bias):
+    indices_w = np.asarray(x[0], dtype=np.int32)
+    indices_b = np.asarray(x[1], dtype=np.int32)
+
+    acc_w = (
+        ft_weights[indices_w].sum(axis=0, dtype=np.float32)
+        + ft_bias
+    )
+    acc_b = (
+        ft_weights[indices_b].sum(axis=0, dtype=np.float32)
+        + ft_bias
+    )
+
+    return {
+        HEAD_INPUT_W: np.ascontiguousarray(
+            acc_w[None, :],
+            dtype=np.float32,
+        ),
+        HEAD_INPUT_B: np.ascontiguousarray(
+            acc_b[None, :],
+            dtype=np.float32,
+        )
+    }
+
+def prepare_feed_pool(inputs_filename, targets_filename, feed_builder, n_samples=10_000):
+    feeds = []
+
+    generator = position_generator(inputs_filename, targets_filename, n_samples)
+    for x, _ in generator:
+        feeds.append( feed_builder(x) )
+
+    return feeds
 
 def create_session(model_filename, n_threads):
     options = ort.SessionOptions()
@@ -123,10 +260,10 @@ def create_session(model_filename, n_threads):
         providers=["CPUExecutionProvider"],
     )
 
-def run_one(session, x):
+def run_one(session, feed):
     return session.run(
         None,
-        {INPUT_NAME: x},
+        feed
     )[0][0, 0]
 
 def benchmark_latency(
@@ -135,49 +272,44 @@ def benchmark_latency(
     session_int8,
     inputs_filename,
     targets_filename,
+    feed_builder,
     n_warmup=N_WARMUP,
-    n_bench=N_BENCH
+    n_bench=N_BENCH,
+    pool_size=10_000
 ):
     """
     Mesure uniquement session.run().
     Les inputs sont déjà prêts.
     """
 
-    generator = generatoror(
-        inputs_filename,
-        targets_filename,
-        n_warmup,
-    )
-    
+    feeds = prepare_feed_pool(inputs_filename, targets_filename, feed_builder, pool_size)
+    if not feeds:
+        raise ValueError("Empty benchmark feed pool")
+
     # Warmup
-    for x, _ in generator:
-        run_one(session_int8, x)
-        run_one(session_fp32, x)
+    for i in range(n_warmup):
+        feed = feeds[i % len(feeds)]
+        run_one(session_int8, feed)
+        run_one(session_fp32, feed)
 
     # Benchmark
     sessions = (session_int8, session_fp32)
     session_names = ("int8", "fp32")
-    for session_idx in range(2):
-        generator2 = generatoror(
-            inputs_filename,
-            targets_filename,
-            n_bench,
-        )
-        session = sessions[session_idx]
-        timings = np.empty(N_BENCH, dtype=np.float64)
-        i=0
-        for x, _ in generator2:
+    for session, session_name in zip(sessions, session_names):
+        timings = np.empty(n_bench, dtype=np.float32)
+
+        for i in range(n_bench):
+            feed = feeds[i % len(feeds)]
             t0 = time.perf_counter_ns()
-            run_one(session, x)
+            run_one(session, feed)
             t1 = time.perf_counter_ns()
             timings[i] = t1 - t0
-            i+=1
 
         # ns -> us
         timings /= 1000.0
 
         print()
-        print(f"=== {name} {session_names[session_idx]} ===")
+        print(f"=== {name} {session_name} ===")
         print(f"mean : {np.mean(timings):.3f} us")
         print(f"min  : {np.min(timings):.3f} us")
         print(f"p50  : {np.percentile(timings, 50):.3f} us")
@@ -191,13 +323,14 @@ def benchmark_quality(
     session_int8,
     inputs_filename,
     targets_filename,
+    feed_builder,
     n_bench=N_BENCH
 ):
     """
     Compare FP32 et INT8 sur exactement les mêmes positions.
     """
 
-    generator = generatoror(
+    generator = position_generator(
         inputs_filename,
         targets_filename,
         n_bench,
@@ -209,10 +342,11 @@ def benchmark_quality(
     total_squared_sigmoid_fp32_error = 0
     total_squared_sigmoid_int8_error = 0
     total_squared_sigmoid_int8vfp32_error = 0
-    for x, target in generator:
-        targ = target*100
-        fp32_predictions = run_one( session_fp32, x, )
-        int8_predictions = run_one( session_int8, x, )
+    for x, targ in generator:
+        feed = feed_builder(x)
+        fp32_predictions = run_one( session_fp32, feed, )
+        int8_predictions = run_one( session_int8, feed, )
+        # print(fp32_predictions, int8_predictions)
         total_abs_fp32_error += np.abs(fp32_predictions-targ)
         total_abs_int8_error += np.abs(int8_predictions-targ)
         total_abs_int8vfp32_error += np.abs(fp32_predictions-int8_predictions)
@@ -241,11 +375,6 @@ def benchmark_quality(
     print( f"Delta MAE:  {mae_int8 - mae_fp32:+.3f} cp" )
     print( f"Delta LOSS: {loss_int8 - loss_fp32:+.6f}" )
 
-l_fp32onxx = ("nn/models/onnx/cnn_18_3232_16.onnx", "nn/models/onnx/cnn_18_323232_16.onnx", "nn/models/onnx/cnn_18_326432_16.onnx", "nn/models/onnx/cnn_18_3264646432_16.onnx")
-l_preprocessed = ("nn/models/onnx/preprocessed/cnn_18_3232_16.onnx", "nn/models/onnx/preprocessed/cnn_18_323232_16.onnx", "nn/models/onnx/preprocessed/cnn_18_326432_16.onnx", "nn/models/onnx/preprocessed/cnn_18_3264646432_16.onnx")
-l_int8onxx = ("nn/models/onnx/cnn_18_3232_16_int8.onnx", "nn/models/onnx/cnn_18_323232_16_int8.onnx", "nn/models/onnx/cnn_18_326432_16_int8.onnx", "nn/models/onnx/cnn_18_3264646432_16_int8.onnx")
-model_names = ("18_3232_16", "18_323232_16", "18_326432_16", "18_3264646432_16")
-
 def quantize_models(models_idx):
     for i in models_idx:
         preprocess_model(
@@ -255,24 +384,25 @@ def quantize_models(models_idx):
         quantize_model(
             l_preprocessed[i],
             l_int8onxx[i],
-            "nn/training-data/positions_tensors_10M.npy",
-            "nn/training-data/evals_10M.npy",
+            "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy",
+            "nn/training-data/evals_350M_shuffled.npy",
+            feed_builder = l_feed_builders[i],
             n_calibration_samples=100_000,
             calibrate_method=CalibrationMethod.MinMax
+        )
+        remove_final_output_qdq(
+            l_int8onxx[i]
         )
         print(f"model {i} quantized")
 
 def benchmark(models_idx):
-    inputs_filename = "nn/training-data/positions_tensors_10M.npy"
-    targets_filename = "nn/training-data/evals_10M.npy"
+    inputs_filename = "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy"
+    targets_filename = "nn/training-data/evals_350M_shuffled.npy"
     for i in models_idx:
         fp32_session = create_session(l_fp32onxx[i], 1)
         int8_session = create_session(l_int8onxx[i], 1)
-        benchmark_latency(model_names[i], fp32_session, int8_session, inputs_filename, targets_filename)
-        benchmark_quality(model_names[i], fp32_session, int8_session, inputs_filename, targets_filename)
-
-import onnx
-from collections import Counter
+        benchmark_latency(model_names[i], fp32_session, int8_session, inputs_filename, targets_filename, l_feed_builders[i])
+        benchmark_quality(model_names[i], fp32_session, int8_session, inputs_filename, targets_filename, l_feed_builders[i])
 
 
 def inspect_onnx(path):
@@ -302,6 +432,52 @@ def inspect_onnx(path):
     print("Duplicate node names:", duplicate_nodes)
     print("Duplicate tensor outputs:", duplicate_outputs)
 
+    for init in model.graph.initializer:
+        if "output_scale" in init.name or "evaluation_scale" in init.name:
+            print("toto")
+            print(init.name, numpy_helper.to_array(init))
+        arr = numpy_helper.to_array(init)
+
+        print(
+            f"{init.name:60s}",
+            f"shape={arr.shape!s:20s}",
+            f"dtype={arr.dtype}",
+        )
+    
+    print("== FC search ==")
+    for i, node in enumerate(model.graph.node):
+        if node.op_type in ("Gemm", "MatMul"):
+            print(
+                i,
+                "name =", repr(node.name),
+                "type =", node.op_type,
+                "inputs =", list(node.input),
+                "outputs =", list(node.output),
+            )
+    for i, node in enumerate(model.graph.node):
+        stuff = [
+            node.name,
+            *node.input,
+            *node.output,
+        ]
+
+        if any("fc" in str(x).lower() for x in stuff):
+            print(
+                i,
+                node.op_type,
+                "name =", repr(node.name),
+                "inputs =", list(node.input),
+                "outputs =", list(node.output),
+            )
+        if any("evaluation" in str(x).lower() for x in stuff):
+            print(
+                i,
+                node.op_type,
+                "name =", repr(node.name),
+                "inputs =", list(node.input),
+                "outputs =", list(node.output),
+            )
+
     for node in model.graph.node:
         if node.name == "relu_DequantizeLinear":
             print(
@@ -311,8 +487,24 @@ def inspect_onnx(path):
                 "outputs =", list(node.output),
             )
 
-# inspect_onnx("nn/models/onnx/cnn_18_323232_16.onnx")
-# inspect_onnx("nn/models/onnx/cnn_18_323232_16_int8.onnx")
+full_feed_builder = make_full_feed
+ft_weights, ft_bias = load_feature_transformer("nn/models/nnue/bin/ft_acc_HKP_256_3232_v2.bin")
+def head_feed_builder(x):
+    return make_head_feed(x, ft_weights, ft_bias)
 
-# quantize_models((0,1,2,3))
-benchmark((0,1,2,3))
+l_fp32onxx = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd.onnx")
+l_preprocessed = ("nn/models/nnue/onnx/preprocessed/nnue_768_128_32.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2_hd.onnx")
+l_int8onxx = ("nn/models/nnue/onnx/nnue_768_128_32_int8.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_int8.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd_int8.onnx")
+l_feed_builders = (None, full_feed_builder, head_feed_builder)
+model_names = ("nnue_768_128_32", "nnue_HKP_256_3232_v2", "nnue_HKP_256_3232_v2_hd")
+
+models_to_use = (1,2,)
+
+quantize_models(models_to_use)
+benchmark(models_to_use)
+
+inspect_onnx(l_fp32onxx[1])
+inspect_onnx(l_fp32onxx[2])
+inspect_onnx(l_int8onxx[1])
+inspect_onnx(l_int8onxx[2])
+

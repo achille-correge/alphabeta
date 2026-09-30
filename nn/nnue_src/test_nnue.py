@@ -4,13 +4,13 @@ import torch
 
 from nnue import (
     Nnue128,
-    Nnue256
+    Nnue256x2_HKP
 )
 
 FORCE_CPU = True
-TESTED_NETS_IDX = (0,1)
+TESTED_NETS_IDX = (1,)
 N_EXAMPLES = 100
-N_Q_RUNS = 500_000
+N_Q_RUNS = 2_000_000
 N_WARMUP = 1_000
 N_RUNS = 100_000
 
@@ -21,14 +21,16 @@ else:
 
 
 
-def naive_eval(x):
+def naive_eval(x_w):
     values = [100, 300, 320, 500, 900]
-    player = x[12][0][0]
     eval = 0
-    for i in range(2):
-        for j in range(5):
-            eval += (-2*i+1)*np.count_nonzero(x[6*i+j])*values[j]
-
+    for i in range(32):
+        if x_w[i] == 64 * 640:
+            continue
+        piece = (x_w[i]//64) % 10
+        piece_type = piece // 2
+        piece_color = piece % 2
+        eval += (-2*piece_color+1) * values[piece_type]
     return eval
 
 def sigmoid(x):
@@ -50,11 +52,18 @@ def big_error(a, b):
 # mae:        987 cp
 # loss:       0.0240
 # nb errors:  44,831%
- 
 
-training_filename = "nn/training-data/lichess_db_standard_rated_2017-01.pgn"
-inputs_filename = "nn/training-data/positions_tensors_10M.npy"
-targets_filename = "nn/training-data/evals_10M.npy"
+#  === INFERENCE QUALITY BENCHMARK NAIVE on 350M evals file ===
+# runs:    2000000
+# mae:     507 cp
+# loss:    0.0356
+# errors:  49.035%
+# berrs:   25.998%
+
+
+
+inputs_filename = "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy"
+targets_filename = "nn/training-data/evals_350M_shuffled.npy"
 
 if FORCE_CPU:
     device = torch.device("cpu")
@@ -67,9 +76,9 @@ else:
         print(torch.cuda.get_device_name(0))
 
 net0 = Nnue128().to(device)
-net1 = Nnue256().to(device)
+net1 = Nnue256x2_HKP().to(device)
 nets = (net0, net1)
-nets_path = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_768_256_32.pt")
+nets_path = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v2.pt")
 
 for i in TESTED_NETS_IDX:
     nets[i].load_state_dict(
@@ -77,7 +86,7 @@ for i in TESTED_NETS_IDX:
             nets_path[i],
             map_location=device,
             weights_only=True
-        )
+        )["model_state_dict"]
     )
     nets[i].eval()
 
@@ -92,19 +101,14 @@ def test_examples():
 
     print("=== Examples tests ===")
     with torch.inference_mode():
-        for i, (position, real_score) in enumerate(generator0):
-            npx = position.transpose(2,0,1)
-            x = (
-                torch.from_numpy(npx)
-                .float()
-                .unsqueeze(0)
-                .to(device)
-            )
-            real_cp = real_score * 100.0
+        for i, (indices, real_score) in enumerate(generator0):
+            x = torch.from_numpy(indices).long()
+            (indices_w, indices_b) = (x[0].unsqueeze(1).permute(1,0), x[1].unsqueeze(1).permute(1,0))
+            real_cp = real_score
             line = f"{i:3d} | real: {real_cp:+8.0f} | "
-            line += f"naive: {naive_eval(npx):+8.0f} | "
+            line += f"naive: {naive_eval(indices[0]):+8.0f} | "
             for j in TESTED_NETS_IDX:
-                line += f"pred{j}: {nets[j](x).item():+8.0f} | "
+                line += f"pred{j}: {nets[j](indices_w, indices_b).item():+8.0f} | "
             line += "(cp)"
             print(line)
 
@@ -116,13 +120,12 @@ def qual_benchmark_naive():
     total_squared_sigmoid_error = 0
     nb_fake_eval = 0
     berrs = 0
-    for i, (position, real_score) in enumerate(generator1):
-        npx = position.transpose(2,0,1)
-        prediction = naive_eval(npx)
-        total_abs_error += np.absolute(real_score*100-prediction)
-        total_squared_sigmoid_error += (sigmoid(real_score/4)-sigmoid(prediction/400))**2
+    for i, (indices, real_score) in enumerate(generator):
+        prediction = naive_eval(indices[0])
+        total_abs_error += np.absolute(real_score-prediction)
+        total_squared_sigmoid_error += (sigmoid(real_score/400)-sigmoid(prediction/400))**2
         nb_fake_eval += int(np.sign(real_score)!=np.sign(prediction))
-        berrs += int(big_error(real_score*100, prediction))
+        berrs += int(big_error(real_score, prediction))
     mae = total_abs_error / N_Q_RUNS
     loss = total_squared_sigmoid_error / N_Q_RUNS
 
@@ -150,27 +153,29 @@ def qual_benchmark_nets():
             batch_positions = []
             batch_scores = []
 
-            for position, real_score in generator2:
+            for indices, real_score in generator2:
                 batch_positions.append(
-                    torch.from_numpy(position).permute(2, 0, 1).float()
+                    torch.from_numpy(indices).long()
                 )
                 batch_scores.append(real_score)
 
                 if len(batch_positions) == BATCH_SIZE:
                     x = torch.stack(batch_positions).to(device)
+                    x_w = x[:, 0, :]
+                    x_b = x[:, 1, :]
 
                     with torch.no_grad():
-                        predictions = net(x).squeeze(-1).cpu().numpy()
+                        predictions = net(x_w, x_b).squeeze(-1).cpu().numpy()
 
                     real_scores = np.asarray(batch_scores)
 
-                    total_abs_error += np.abs(real_scores * 100 - predictions).sum()
+                    total_abs_error += np.abs(real_scores - predictions).sum()
                     total_squared_sigmoid_error += (
-                        sigmoid(real_scores / 4) - sigmoid(predictions / 400)
+                        sigmoid(real_scores / 400) - sigmoid(predictions / 400)
                     ).pow(2).sum()
                     nb_fake_eval += np.sum( np.sign(real_scores) != np.sign(predictions) )
                     berrs += sum(
-                        big_error(rs * 100, pred)
+                        big_error(rs, pred)
                         for rs, pred in zip(real_scores, predictions)
                     )
 
@@ -191,7 +196,8 @@ def qual_benchmark_nets():
 # quality_benchmark()
 
 def perf_benchmark():
-    x = x.repeat(BATCH_SIZE, 1, 1, 1)
+    x_w = 0
+    x_b = 0
 
     for i in TESTED_NETS_IDX:
         net = nets[i]
@@ -199,7 +205,7 @@ def perf_benchmark():
         # Warmup
         with torch.inference_mode():
             for _ in range(int(N_WARMUP/batch_size)):
-                net(x)
+                net(x_w, x_b)
 
         # Benchmark
         with torch.inference_mode():
@@ -226,7 +232,7 @@ def perf_benchmark():
         print(f"time/eval:   {us_per_eval:.3f} us")
         print(f"evals/sec:   {evals_per_second:,.0f}")
 
-test_examples()
+# test_examples()
 qual_benchmark_naive()
 qual_benchmark_nets()
-perf_benchmark()
+# perf_benchmark()

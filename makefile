@@ -5,20 +5,22 @@ CC = gcc
 CFLAGS = -Wall -Iinclude -I/usr/local/include/onnxruntime -march=native -O3
 
 LDFLAGS = -L/usr/local/lib
-LDLIBS = -lonnxruntime
+LDLIBS = -lonnxruntime -lm
 
 # Define the source files
 SRCS = $(filter-out src/make_magic.c src/make_zobrist.c, $(wildcard src/*.c))
+NNUE_SRCS = $(wildcard src/nnue/*.c)
 
 # Define the object files directory
 OBJ_DIR = builds/object_files
 
 # Define the object files
-OBJS = $(patsubst src/%.c, $(OBJ_DIR)/%.o, $(SRCS))
+OBJS = $(patsubst src/%.c, $(OBJ_DIR)/%.o, $(SRCS)) \
+       $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(NNUE_SRCS))
 
 # Define the output directory and executable name
 BUILD_DIR = builds
-EXECUTABLE = $(BUILD_DIR)/felabot_2.2.0_cnn
+EXECUTABLE = $(BUILD_DIR)/felabot_2.2.1_nnue
 
 # Define the default target
 all: $(EXECUTABLE)

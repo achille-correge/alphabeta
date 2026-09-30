@@ -10,6 +10,7 @@ import zlib
 import zstandard as zstd
 import json
 from pathlib import Path
+import struct
 
 # For model
 import torch
@@ -57,6 +58,7 @@ SHUFFLE_RECORD_DTYPE = np.dtype([
     ("y", np.float32),
 ])
 
+MAGIC = b"NNUEFT01"
 
 class Nnue128(nn.Module):
     def __init__(self):
@@ -205,13 +207,13 @@ class Nnue256x2_HKP(nn.Module):
 
         return self.fc(x)
 
-class NNUEExport(nn.Module):
+class NnueAccumulatorHead(nn.Module):
     def __init__(self, model):
         super().__init__()
         self.model = model
 
-    def forward(self, acc_us, acc_them):
-        return self.model.forward_accumulator(acc_us, acc_them)
+    def forward(self, acc_w, acc_b):
+        return self.model.forward_accumulator(acc_w, acc_b)
 
 def board_to_tensor(board):
     """
@@ -639,12 +641,13 @@ def export_model(input_model_filename, model, output_model_filename):
             input_model_filename,
             map_location="cpu",
             weights_only=True
-        ))
+        )["model_state_dict"])
     model.eval()
-    dummy = torch.randn(1, 18, 8, 8, dtype=torch.float32)
+    dummy_w = dummy = torch.randint(low=0, high=64*640+1, size=(1, 32), dtype=torch.int32)
+    dummy_b = dummy = torch.randint(low=0, high=64*640+1, size=(1, 32), dtype=torch.int32)
     torch.onnx.export(
         model,
-        dummy,
+        (dummy_w, dummy_b),
         output_model_filename,
         input_names=["input"],
         output_names=["output"],
@@ -654,6 +657,71 @@ def export_model(input_model_filename, model, output_model_filename):
     )
     print(f"{input_model_filename} exported to {output_model_filename}")
 
+def export_nnue_accumulator_head(input_model_filename, model, output_model_filename):
+    checkpoint = torch.load(
+        input_model_filename,
+        map_location="cpu",
+        weights_only=True,
+    )
+    model.load_state_dict(checkpoint["model_state_dict"])
+    model.eval()
+
+    export_model = NnueAccumulatorHead(model)
+    export_model.eval()
+    dummy_acc_w = torch.randn(1, 256, dtype=torch.float32)
+    dummy_acc_b = torch.randn(1, 256, dtype=torch.float32)
+
+    torch.onnx.export(
+        export_model,
+        (dummy_acc_w, dummy_acc_b),
+        output_model_filename,
+        input_names=[
+            "accumulator_white",
+            "accumulator_black",
+        ],
+        output_names=["evaluation"],
+        dynamo=True,
+        optimize=True,
+        verify=True,
+    )
+
+    print(f"{input_model_filename} exported to {output_model_filename}")
+
+def export_feature_transformer(input_model_filename, model, output_filename):
+    checkpoint = torch.load(
+        input_model_filename,
+        map_location="cpu",
+        weights_only=True,
+    )
+    model.load_state_dict(checkpoint["model_state_dict"])
+    model.eval()
+
+    weights = (model.ft.weight.detach().cpu().numpy().astype("<f4"))    # float32 little-endian
+    bias = (model.bias.detach().cpu().numpy().astype("<f4"))
+    num_features, hidden_size = weights.shape
+
+    assert bias.shape == (hidden_size,)
+
+    with open(output_filename, "wb") as f:
+        # Magic
+        f.write(MAGIC)
+
+        # Header: uint32 little-endian
+        f.write(
+            struct.pack("<II", num_features, hidden_size)
+        )
+
+        # Poids contigus en row-major / C order
+        f.write(weights.tobytes(order="C"))
+
+        # Bias
+        f.write(bias.tobytes(order="C"))
+
+    print(f"Exported to {output_filename}")
+    print(f"features    : {num_features}")
+    print(f"hidden size : {hidden_size}")
+    print(f"weights     : {weights.shape} {weights.dtype}")
+    print(f"bias        : {bias.shape} {bias.dtype}")
 
 # preprocess_training_data(
 #     "nn/training-data/lichess_db_eval.jsonl.zst",
@@ -670,9 +738,15 @@ def export_model(input_model_filename, model, output_model_filename):
 #     tmp_dir="nn/training-data/shuffle_tmp",
 #     seed=42,
 # )
+# board = chess.Board()
+# print(board_to_HalfKP_idx(board))
 
-# pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232.pt")
-# models = (Nnue128(), Nnue256x2_HKP())
-# onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/onnx/nnue_HKP_256_3232.onnx")
+pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v2.pt")
+models = (Nnue128(), Nnue256x2_HKP())
+onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2.onnx")
+onnx_models_hd_fn = ("nn/models/nnue/onnx/nnue_768_128_32_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd.onnx")
+onnx_models_ft_acc_fn = (None, "nn/models/nnue/bin/ft_acc_HKP_256_3232_v2.bin")
 # for i in [1]:
 #     export_model(pt_models_fn[i], models[i], onnx_models_fn[i])
+#     export_nnue_accumulator_head(pt_models_fn[i], models[i], onnx_models_hd_fn[i])
+#     export_feature_transformer(pt_models_fn[i], models[i], onnx_models_ft_acc_fn[i])

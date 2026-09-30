@@ -34,33 +34,6 @@ class MyDataset(Dataset):
 
         return x, y
 
-class BlockDataset(Dataset):
-    """
-    Vue logique d'un dataset, constituée de blocs du dataset original.
-
-    block_ids = ordre des blocs dans cette vue.
-    """
-    def __init__(self, dataset, block_ids, block_size, size=None):
-        self.dataset = dataset
-        self.block_ids = np.asarray(block_ids, dtype=np.int32)
-        self.block_size = block_size
-
-        max_size = len(self.block_ids) * self.block_size
-        self.size = max_size if size is None else min(size, max_size)
-
-    def __len__(self):
-        return self.size
-
-    def __getitem__(self, idx):
-        block_pos = idx // self.block_size
-        offset = idx % self.block_size
-
-        block_id = int(self.block_ids[block_pos])
-
-        real_idx = block_id * self.block_size + offset
-
-        return self.dataset[real_idx]
-
 class CyclicWindowDataset(Dataset):
     def __init__(self, dataset, start, size):
         self.dataset = dataset
@@ -90,31 +63,6 @@ def dataset_loader(input_file, target_file, n_train=None, n_val=None, block_size
     n_val_blocks = n_val // block_size
     n_train_blacks = n_train // block_size
 
-    # Seulement ~35 000 nombres pour 350M positions : consommation RAM négligeable.
-    rng = np.random.default_rng(seed)
-    block_ids = rng.permutation(n_blocks_total)
-    block_ids = np.array(range(n_blocks_total))
-
-    # Blocs de validation répartis partout dans le fichier.
-    val_blocks = block_ids[:n_val_blocks]
-
-    # Blocs de train servent au train, eux aussi dans un ordre pseudo-aléatoire fixe, répartis ailleurs dans le fichier.
-    train_blocks = block_ids[n_val_blocks:n_val_blocks+n_train_blacks]
-
-    # train_dataset = BlockDataset(
-    #     dataset,
-    #     train_blocks,
-    #     block_size=block_size,
-    #     size=n_train,
-    # )
-# 
-    # val_dataset = BlockDataset(
-    #     dataset,
-    #     val_blocks,
-    #     block_size=block_size,
-    #     size=n_val,
-    # )
-
     train_dataset = Subset(dataset, range(n_train))
     val_dataset = Subset(dataset, range(n_train, n_train+n_val))
 
@@ -140,11 +88,11 @@ def train_epoch(net, loader, optimizer, criterion, device, n_positions, is_doubl
         inputs = inputs.to(device)
         targets = targets.to(device)
 
-        indices_us = inputs[:, 0, :]
-        indices_them = inputs[:, 1, :]
+        indices_w = inputs[:, 0, :]
+        indices_b = inputs[:, 1, :]
 
         optimizer.zero_grad(set_to_none=True)
-        predictions = net(indices_us, indices_them)
+        predictions = net(indices_w, indices_b)
 
         pred_wdl = torch.sigmoid(predictions / CP_SCALE)
         target_wdl = torch.sigmoid(targets / CP_SCALE)
@@ -180,10 +128,10 @@ def evaluate(net, loader, split, criterion, device, n_positions):
 
             inputs = inputs.to(device)
             targets = targets.to(device)
-            indices_us = inputs[:, 0, :]
-            indices_them = inputs[:, 1, :]
+            indices_w = inputs[:, 0, :]
+            indices_b = inputs[:, 1, :]
 
-            predictions = net(indices_us, indices_them)
+            predictions = net(indices_w, indices_b)
 
             pred_wdl = torch.sigmoid(predictions / CP_SCALE)
             target_wdl = torch.sigmoid(targets / CP_SCALE)
@@ -288,15 +236,6 @@ train_dataset, val_loader = dataset_loader(
     block_size=BLOCK_SIZE,
     seed=SEED
 )
-
-# loader_input = np.load(INPUT_FILENALE, mmap_mode='r')
-# loader_target = np.load(TARGET_FILENAME, mmap_mode='r')
-# j=0
-# for target in loader_target:
-#     print()
-#     print(j)
-#     print (target)
-#     j+=1
 
 for i in MODELS_TO_TRAIN_IDX:
     net = nets[i]
