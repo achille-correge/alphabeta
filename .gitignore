@@ -4,3 +4,4 @@ tests
 *__pycache__
 nn/models
 nn/training-data
+logs

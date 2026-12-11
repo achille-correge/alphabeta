@@ -360,6 +360,11 @@ Bitboard get_single_piece_legal_moves(Bitboard piece, Bitboard piece_moves, Boar
         int move_square = __builtin_ctzll(piece_moves);
         piece_moves &= piece_moves - 1;
         move = 1ULL << move_square;
+        // En passant: a pawn moving diagonally to an empty square. The captured pawn
+        // sits one rank behind `move` and must also be removed for the legality test.
+        Bitboard ep_captured = 0;
+        if (piece_type == PAWN && !(move & blockers) && ((move_square ^ piece_square) & 7))
+            ep_captured = (color == WHITE) ? move >> 8 : move << 8;
 
         // if the king is in check we need to check if the move removes the check
         // if it is the king that moves we need to check if it will not be threatened after (more than only the already threatened squares)
@@ -375,6 +380,8 @@ Bitboard get_single_piece_legal_moves(Bitboard piece, Bitboard piece_moves, Boar
                 board_s_temp->all_pieces_bb[enemy_color][enemy_piece_type] &= ~move;
             }
             board_s_temp->color_bb[enemy_color] &= ~move;
+            board_s_temp->all_pieces_bb[enemy_color][PAWN] &= ~ep_captured;
+            board_s_temp->color_bb[enemy_color] &= ~ep_captured;
             if (!is_king_in_check(board_s_temp))
             {
                 legal_moves |= move;
@@ -389,7 +396,8 @@ Bitboard get_single_piece_legal_moves(Bitboard piece, Bitboard piece_moves, Boar
             {
                 all_pieces_bb_temp[enemy_color][enemy_piece_type] = board_s->all_pieces_bb[enemy_color][enemy_piece_type] & ~move;
             }
-            blockers_temp = (blockers & ~piece) | move;
+            all_pieces_bb_temp[enemy_color][PAWN] &= ~ep_captured;
+            blockers_temp = ((blockers & ~piece) | move) & ~ep_captured;
             if (!is_king_left_in_check(all_pieces_bb_temp, enemy, blockers_temp, color))
             {
                 legal_moves |= move;

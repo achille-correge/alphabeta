@@ -406,7 +406,7 @@ epoch 148 | train=0.015151 | val=0.015713 | mae=366.048235 | err=26.254% | berr=
 epoch 149 | train=0.015144 | val=0.015712 | mae=365.911144 | err=26.266% | berr=12.887% | lr=1.00e-05
 epoch 150 | train=0.015169 | val=0.015712 | mae=366.097815 | err=26.253% | berr=12.871% | lr=1.00e-05
 
-v3 (à reprendre, params: batch 8192, epoch 30M, lr 1e3)
+v3 (à reprendre, params: batch 8192, epoch 30M, lr 1e-3)
 epoch  3 | train=0.021596 | val=0.021488 | mae=430.227699 | err=30.199% | berr=17.988% | lr=1.00e-03
 epoch  4 | train=0.021185 | val=0.021142 | mae=427.526009 | err=29.820% | berr=17.806% | lr=1.00e-03
 epoch  5 | train=0.020874 | val=0.020867 | mae=424.232783 | err=29.618% | berr=17.532% | lr=1.00e-03
@@ -426,7 +426,7 @@ epoch 18 | train=0.018556 | val=0.018694 | mae=402.594991 | err=28.208% | berr=1
 epoch 19 | train=0.018452 | val=0.018702 | mae=400.445239 | err=28.170% | berr=15.730% | lr=1.00e-03
 epoch 20 | train=0.018348 | val=0.018474 | mae=399.685212 | err=28.033% | berr=15.467% | lr=1.00e-03
 
-v4 (params: batch 8192, epoch 30M, lr 8e3)
+v4 (params: batch 8192, epoch 30M, lr 8e-3)
 
 --------------------------------------------------
 Results of cnn vs optic (8+0.1, NULL, NULL, gm2001.bin):
@@ -434,5 +434,14 @@ Elo: 127.43 +/- 27.77, nElo: 139.95 +/- 27.85
 LOS: 100.00 %, DrawRatio: 36.12 %, PairsRatio: 4.03
 Games: 598, Wins: 370, Losses: 160, Draws: 68, Points: 404.0 (67.56 %)
 Ptnml(0-2): [21, 17, 108, 37, 116], WL/DD Ratio: 14.43
+LLR: 2.95 (100.2%) (-2.94, 2.94) [0.00, 5.00]
+--------------------------------------------------
+
+--------------------------------------------------
+Results of nnue vs cnn (8+0.1, NULL, NULL, gm2001.bin):
+Elo: 192.92 +/- 35.29, nElo: 215.63 +/- 32.17
+LOS: 100.00 %, DrawRatio: 26.79 %, PairsRatio: 7.20
+Games: 448, Wins: 313, Losses: 87, Draws: 48, Points: 337.0 (75.22 %)
+Ptnml(0-2): [9, 11, 60, 33, 111], WL/DD Ratio: 29.00
 LLR: 2.95 (100.2%) (-2.94, 2.94) [0.00, 5.00]
 --------------------------------------------------
