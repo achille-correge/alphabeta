@@ -193,11 +193,11 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
     cnn_init(cnn, "/usr/local/share/felabot/cnn_18_3232_16_int8.onnx");
     NnueFeatureTransformer ft_val;
     NnueFeatureTransformer *ft = &ft_val;
-    if (!nnue_ft_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/ft_acc_HKP_256_3232_v3.bin", ft ))
+    if (!nnue_ft_load( "/usr/local/share/felabot/ft_acc_HKP_256_3232_v3.bin", ft ))
         abort();
     NnueVnniHead head_val;
     NnueVnniHead *head = &head_val;
-    if (!nnue_vnni_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/head_vnni_nnue_HKP_256_3232_v3_int16.bin", head ))
+    if (!nnue_vnni_load( "/usr/local/share/felabot/head_vnni_nnue_HKP_256_3232_v3_int16.bin", head ))
         abort();
     // Search-local cache lifetime: bind before search, detach before returning.
     NnueAccumulator root_accumulator;

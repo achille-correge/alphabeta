@@ -16,11 +16,13 @@ You have to install libonnxruntime-dev
 The gcc pipeline
 
 ### Running it
-* Have a cnn in `/usr/local/share/felabot/cnn_18_3232_16_int8.onnx`
+* Have the feature accumulator and vnni of the nnue in `/usr/local/share/felabot/ft_acc_HKP_256_3232_v3.bin` and `/usr/local/share/felabot/head_vnni_nnue_HKP_256_3232_v3_int16.bin`
 
-It can be created via all the python files in `nn/cnn_src`.
+These files can be created via all the python files in `nn/nnue/src`.
 
-I might update the weights later and modify the make so it automatically installs it at the right place.
+Alternatively for the moment you can do similar things with a cnn.
+
+I might update the weights later and modify the make so it automatically downloads the weight and install at the right place.
 
 * `make`
 * The binary is in `builds` and runs (with uci)
