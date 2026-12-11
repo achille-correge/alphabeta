@@ -3,60 +3,28 @@
 
 #include <stdint.h>
 
-
+/* Version 2: uint16 activations, int16 weights, int64 corrected biases.
+ * The historical API names are retained for existing callers. */
 #define NNUE_VNNI_MAX_LAYERS 3
-#define NNUE_VNNI_FLAG_RELU  1
-
 
 typedef struct {
-    uint32_t in_dim;
-    uint32_t out_dim;
-    uint32_t out_padded;
-    uint32_t flags;
-
-    float input_scale;
-    float weight_scale;
-    float pre_scale;
-    float next_scale;
-
-    float acc_to_pre;
-    float pre_to_next;
-
-    uint8_t input_zp;
-    int8_t  weight_zp;
-    uint8_t pre_zp;
-    uint8_t next_zp;
-
-    int32_t *bias;
-    int8_t  *weights;
-
+    uint32_t in_dim, out_dim, out_padded, flags;
+    float input_scale, weight_scale, pre_scale, next_scale;
+    float acc_to_pre, pre_to_next;
+    uint16_t input_zp;
+    int16_t weight_zp;
+    uint16_t pre_zp, next_zp;
+    int64_t *bias;
+    int16_t *weights;
 } NnueVnniLayer;
-
 
 typedef struct {
     uint32_t num_layers;
-
-    NnueVnniLayer layers[
-        NNUE_VNNI_MAX_LAYERS
-    ];
-
+    NnueVnniLayer layers[NNUE_VNNI_MAX_LAYERS];
 } NnueVnniHead;
 
-
-int nnue_vnni_load(
-    const char *filename,
-    NnueVnniHead *head
-);
-
-void nnue_vnni_free(
-    NnueVnniHead *head
-);
-
-float nnue_vnni_eval(
-    const NnueVnniHead *head,
-    const float acc_w[256],
-    const float acc_b[256]
-);
-
+int nnue_vnni_load(const char *filename, NnueVnniHead *head);
+void nnue_vnni_free(NnueVnniHead *head);
+float nnue_vnni_eval(const NnueVnniHead *head, const float acc_w[256], const float acc_b[256]);
 
 #endif

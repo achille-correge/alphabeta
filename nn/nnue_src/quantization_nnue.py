@@ -6,7 +6,6 @@ import struct
 import onnx
 import onnxruntime as ort
 from onnx import numpy_helper
-import torch
 from collections import Counter
 
 from onnxruntime.quantization import (
@@ -58,7 +57,8 @@ def load_feature_transformer(filename):
     return weights, bias
 
 def sigmoid(x):
-    return torch.sigmoid(torch.tensor(x))
+    x = np.asarray(x, dtype=np.float64)
+    return np.exp(-np.logaddexp(0.0, -x))
 
 def squared_sigmoid_error(a, b):
     return (sigmoid(a/400)-sigmoid(b/400))**2
@@ -68,6 +68,7 @@ def squared_sigmoid_error(a, b):
 # ====================
 
 def preprocess_model(input_model_filename, output_model_filename):
+    os.makedirs(os.path.dirname(output_model_filename) or ".", exist_ok=True)
     quant_pre_process(input_model_filename, output_model_filename)
 
 class ChessCalibrationDataReader(CalibrationDataReader):
@@ -105,6 +106,9 @@ def quantize_model(
     n_calibration_samples=100_000,
     calibrate_method=CalibrationMethod.MinMax,
 ):
+    if not hasattr(QuantType, "QInt16"):
+        raise RuntimeError("This ONNX Runtime version does not support QInt16")
+    os.makedirs(os.path.dirname(output_model_filename) or ".", exist_ok=True)
     calibration_data_reader = ChessCalibrationDataReader(
         inputs_filename,
         targets_filename,
@@ -119,8 +123,20 @@ def quantize_model(
 
         quant_format=QuantFormat.QDQ,
 
-        activation_type=QuantType.QUInt8,
-        weight_type=QuantType.QInt8,
+        activation_type=QuantType.QUInt16,
+        weight_type=QuantType.QInt16,
+
+        per_channel=False,
+        extra_options={
+            "WeightSymmetric": True,
+            "ActivationSymmetric": False,
+            # Keep FP32 bias in ONNX; export_vnni quantizes it to int64.
+            # ORT's int32 bias would otherwise limit the 16-bit precision.
+            "QuantizeBias": False,
+            "QDQKeepRemovableActivations": True,
+            # Supports models exported with an opset older than 21, too.
+            "UseQDQContribOps": True,
+        },
 
         # Seulement les couches denses (pas la couche d'embedding)
         op_types_to_quantize=[
@@ -181,7 +197,7 @@ def remove_final_output_qdq(model_filename):
     graph.node.remove(q)
     graph.node.remove(dq)
 
-    # Les scale / zero-point de la sortie Q8 ne servent plus.
+    # Les scale / zero-point de la sortie Q16 ne servent plus.
     q_params = set(q.input[1:])
 
     for init in list(graph.initializer):
@@ -269,7 +285,7 @@ def run_one(session, feed):
 def benchmark_latency(
     name,
     session_fp32,
-    session_int8,
+    session_int16,
     inputs_filename,
     targets_filename,
     feed_builder,
@@ -289,12 +305,12 @@ def benchmark_latency(
     # Warmup
     for i in range(n_warmup):
         feed = feeds[i % len(feeds)]
-        run_one(session_int8, feed)
+        run_one(session_int16, feed)
         run_one(session_fp32, feed)
 
     # Benchmark
-    sessions = (session_int8, session_fp32)
-    session_names = ("int8", "fp32")
+    sessions = (session_int16, session_fp32)
+    session_names = ("int16", "fp32")
     for session, session_name in zip(sessions, session_names):
         timings = np.empty(n_bench, dtype=np.float32)
 
@@ -320,14 +336,14 @@ def benchmark_latency(
 def benchmark_quality(
     name,
     session_fp32,
-    session_int8,
+    session_int16,
     inputs_filename,
     targets_filename,
     feed_builder,
     n_bench=N_BENCH
 ):
     """
-    Compare FP32 et INT8 sur exactement les mêmes positions.
+    Compare FP32 et INT16 sur exactement les mêmes positions.
     """
 
     generator = position_generator(
@@ -337,43 +353,48 @@ def benchmark_quality(
     )
 
     total_abs_fp32_error = 0
-    total_abs_int8_error = 0
-    total_abs_int8vfp32_error = 0
+    total_abs_int16_error = 0
+    total_abs_int16vfp32_error = 0
     total_squared_sigmoid_fp32_error = 0
-    total_squared_sigmoid_int8_error = 0
-    total_squared_sigmoid_int8vfp32_error = 0
+    total_squared_sigmoid_int16_error = 0
+    total_squared_sigmoid_int16vfp32_error = 0
+    n_positions = 0
     for x, targ in generator:
+        n_positions += 1
         feed = feed_builder(x)
         fp32_predictions = run_one( session_fp32, feed, )
-        int8_predictions = run_one( session_int8, feed, )
-        # print(fp32_predictions, int8_predictions)
+        int16_predictions = run_one( session_int16, feed, )
+        # print(fp32_predictions, int16_predictions)
         total_abs_fp32_error += np.abs(fp32_predictions-targ)
-        total_abs_int8_error += np.abs(int8_predictions-targ)
-        total_abs_int8vfp32_error += np.abs(fp32_predictions-int8_predictions)
+        total_abs_int16_error += np.abs(int16_predictions-targ)
+        total_abs_int16vfp32_error += np.abs(fp32_predictions-int16_predictions)
         total_squared_sigmoid_fp32_error += squared_sigmoid_error(fp32_predictions, targ)
-        total_squared_sigmoid_int8_error += squared_sigmoid_error(int8_predictions, targ)
-        total_squared_sigmoid_int8vfp32_error += squared_sigmoid_error(fp32_predictions, int8_predictions)
+        total_squared_sigmoid_int16_error += squared_sigmoid_error(int16_predictions, targ)
+        total_squared_sigmoid_int16vfp32_error += squared_sigmoid_error(fp32_predictions, int16_predictions)
 
-    # INT8 vs FP32
+    if n_positions == 0:
+        raise ValueError("Empty quality benchmark dataset")
 
-    mae_fp32 = total_abs_fp32_error / n_bench
-    mae_int8 = total_abs_int8_error / n_bench
-    mae_int8vfp32 = total_abs_int8vfp32_error / n_bench
-    loss_fp32 = total_squared_sigmoid_fp32_error / n_bench
-    loss_int8 = total_squared_sigmoid_int8_error / n_bench
-    loss_int8vfp32 = total_squared_sigmoid_int8vfp32_error / n_bench
+    # INT16 vs FP32
+
+    mae_fp32 = total_abs_fp32_error / n_positions
+    mae_int16 = total_abs_int16_error / n_positions
+    mae_int16vfp32 = total_abs_int16vfp32_error / n_positions
+    loss_fp32 = total_squared_sigmoid_fp32_error / n_positions
+    loss_int16 = total_squared_sigmoid_int16_error / n_positions
+    loss_int16vfp32 = total_squared_sigmoid_int16vfp32_error / n_positions
 
     print()
     print( f"=== {name} QUAL BENCHMARK ===")
-    print( f"MAE 8v32:   {mae_int8vfp32:.6f}" )
-    print( f"LOSS 8v32:  {loss_int8vfp32:.6f}" )
+    print( f"MAE 16v32:   {mae_int16vfp32:.6f}" )
+    print( f"LOSS 16v32:  {loss_int16vfp32:.6f}" )
 
     print( f"FP32 MAE:   {mae_fp32:.3f} cp" )
-    print( f"INT8 MAE:   {mae_int8:.3f} cp" )
+    print( f"INT16 MAE:   {mae_int16:.3f} cp" )
     print( f"FP32 LOSS:  {loss_fp32:.6f}" )
-    print( f"INT8 LOSS:  {loss_int8:.6f}" )
-    print( f"Delta MAE:  {mae_int8 - mae_fp32:+.3f} cp" )
-    print( f"Delta LOSS: {loss_int8 - loss_fp32:+.6f}" )
+    print( f"INT16 LOSS:  {loss_int16:.6f}" )
+    print( f"Delta MAE:  {mae_int16 - mae_fp32:+.3f} cp" )
+    print( f"Delta LOSS: {loss_int16 - loss_fp32:+.6f}" )
 
 def quantize_models(models_idx):
     for i in models_idx:
@@ -383,7 +404,7 @@ def quantize_models(models_idx):
         )
         quantize_model(
             l_preprocessed[i],
-            l_int8onxx[i],
+            l_int16onxx[i],
             "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy",
             "nn/training-data/evals_350M_shuffled.npy",
             feed_builder = l_feed_builders[i],
@@ -391,7 +412,7 @@ def quantize_models(models_idx):
             calibrate_method=CalibrationMethod.MinMax
         )
         remove_final_output_qdq(
-            l_int8onxx[i]
+            l_int16onxx[i]
         )
         print(f"model {i} quantized")
 
@@ -400,9 +421,9 @@ def benchmark(models_idx):
     targets_filename = "nn/training-data/evals_350M_shuffled.npy"
     for i in models_idx:
         fp32_session = create_session(l_fp32onxx[i], 1)
-        int8_session = create_session(l_int8onxx[i], 1)
-        benchmark_latency(model_names[i], fp32_session, int8_session, inputs_filename, targets_filename, l_feed_builders[i])
-        benchmark_quality(model_names[i], fp32_session, int8_session, inputs_filename, targets_filename, l_feed_builders[i])
+        int16_session = create_session(l_int16onxx[i], 1)
+        benchmark_latency(model_names[i], fp32_session, int16_session, inputs_filename, targets_filename, l_feed_builders[i])
+        benchmark_quality(model_names[i], fp32_session, int16_session, inputs_filename, targets_filename, l_feed_builders[i])
 
 
 def inspect_onnx(path):
@@ -488,23 +509,22 @@ def inspect_onnx(path):
             )
 
 full_feed_builder = make_full_feed
-ft_weights, ft_bias = load_feature_transformer("nn/models/nnue/bin/ft_acc_HKP_256_3232_v2.bin")
+ft_weights, ft_bias = load_feature_transformer("nn/models/nnue/bin/ft_acc_HKP_256_3232_v3.bin")
 def head_feed_builder(x):
     return make_head_feed(x, ft_weights, ft_bias)
 
-l_fp32onxx = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd.onnx")
-l_preprocessed = ("nn/models/nnue/onnx/preprocessed/nnue_768_128_32.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2_hd.onnx")
-l_int8onxx = ("nn/models/nnue/onnx/nnue_768_128_32_int8.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_int8.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd_int8.onnx")
-l_feed_builders = (None, full_feed_builder, head_feed_builder)
-model_names = ("nnue_768_128_32", "nnue_HKP_256_3232_v2", "nnue_HKP_256_3232_v2_hd")
+l_fp32onxx = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_hd.onnx")
+l_preprocessed = ("nn/models/nnue/onnx/preprocessed/nnue_768_128_32.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2_hd.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v3.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v3_hd.onnx")
+l_int16onxx = ("nn/models/nnue/onnx/nnue_768_128_32_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_hd_int16.onnx")
+l_feed_builders = (None, full_feed_builder, head_feed_builder, full_feed_builder, head_feed_builder)
+model_names = ("nnue_768_128_32",  "nnue_HKP_256_3232_v2", "nnue_HKP_256_3232_v2_hd", "nnue_HKP_256_3232_v3", "nnue_HKP_256_3232_v3_hd")
 
-models_to_use = (1,2,)
+models_to_use = (1,2,3,4)
 
 quantize_models(models_to_use)
 benchmark(models_to_use)
 
 inspect_onnx(l_fp32onxx[1])
 inspect_onnx(l_fp32onxx[2])
-inspect_onnx(l_int8onxx[1])
-inspect_onnx(l_int8onxx[2])
-
+inspect_onnx(l_int16onxx[1])
+inspect_onnx(l_int16onxx[2])

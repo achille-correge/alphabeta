@@ -406,6 +406,28 @@ epoch 148 | train=0.015151 | val=0.015713 | mae=366.048235 | err=26.254% | berr=
 epoch 149 | train=0.015144 | val=0.015712 | mae=365.911144 | err=26.266% | berr=12.887% | lr=1.00e-05
 epoch 150 | train=0.015169 | val=0.015712 | mae=366.097815 | err=26.253% | berr=12.871% | lr=1.00e-05
 
+v3 (à reprendre, params: batch 8192, epoch 30M, lr 1e3)
+epoch  3 | train=0.021596 | val=0.021488 | mae=430.227699 | err=30.199% | berr=17.988% | lr=1.00e-03
+epoch  4 | train=0.021185 | val=0.021142 | mae=427.526009 | err=29.820% | berr=17.806% | lr=1.00e-03
+epoch  5 | train=0.020874 | val=0.020867 | mae=424.232783 | err=29.618% | berr=17.532% | lr=1.00e-03
+epoch  6 | train=0.020609 | val=0.020601 | mae=423.358802 | err=29.636% | berr=17.205% | lr=1.00e-03
+epoch  7 | train=0.020361 | val=0.020366 | mae=422.279640 | err=29.422% | berr=17.042% | lr=1.00e-03
+epoch  8 | train=0.020141 | val=0.020184 | mae=419.668323 | err=29.080% | berr=16.992% | lr=1.00e-03
+epoch  9 | train=0.019916 | val=0.019909 | mae=415.144587 | err=28.947% | berr=16.624% | lr=1.00e-03
+epoch 10 | train=0.019703 | val=0.019722 | mae=413.050715 | err=28.750% | berr=16.458% | lr=1.00e-03
+epoch 11 | train=0.019499 | val=0.019577 | mae=410.056601 | err=28.864% | berr=16.370% | lr=1.00e-03
+epoch 12 | train=0.019307 | val=0.019482 | mae=409.724542 | err=28.945% | berr=16.302% | lr=1.00e-03
+epoch 13 | train=0.019153 | val=0.019252 | mae=407.713521 | err=28.429% | berr=16.117% | lr=1.00e-03
+epoch 14 | train=0.019021 | val=0.019178 | mae=405.709409 | err=28.399% | berr=16.040% | lr=1.00e-03
+epoch 15 | train=0.018895 | val=0.019041 | mae=403.408138 | err=28.357% | berr=16.006% | lr=1.00e-03
+epoch 16 | train=0.018774 | val=0.019038 | mae=403.731849 | err=28.433% | berr=16.094% | lr=1.00e-03
+epoch 17 | train=0.018670 | val=0.018836 | mae=402.246959 | err=28.408% | berr=15.748% | lr=1.00e-03
+epoch 18 | train=0.018556 | val=0.018694 | mae=402.594991 | err=28.208% | berr=15.678% | lr=1.00e-03
+epoch 19 | train=0.018452 | val=0.018702 | mae=400.445239 | err=28.170% | berr=15.730% | lr=1.00e-03
+epoch 20 | train=0.018348 | val=0.018474 | mae=399.685212 | err=28.033% | berr=15.467% | lr=1.00e-03
+
+v4 (params: batch 8192, epoch 30M, lr 8e3)
+
 --------------------------------------------------
 Results of cnn vs optic (8+0.1, NULL, NULL, gm2001.bin):
 Elo: 127.43 +/- 27.77, nElo: 139.95 +/- 27.85

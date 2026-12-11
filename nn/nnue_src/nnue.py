@@ -741,12 +741,12 @@ def export_feature_transformer(input_model_filename, model, output_filename):
 # board = chess.Board()
 # print(board_to_HalfKP_idx(board))
 
-pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v2.pt")
+pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v3.pt")
 models = (Nnue128(), Nnue256x2_HKP())
-onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2.onnx")
-onnx_models_hd_fn = ("nn/models/nnue/onnx/nnue_768_128_32_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd.onnx")
-onnx_models_ft_acc_fn = (None, "nn/models/nnue/bin/ft_acc_HKP_256_3232_v2.bin")
-# for i in [1]:
-#     export_model(pt_models_fn[i], models[i], onnx_models_fn[i])
-#     export_nnue_accumulator_head(pt_models_fn[i], models[i], onnx_models_hd_fn[i])
-#     export_feature_transformer(pt_models_fn[i], models[i], onnx_models_ft_acc_fn[i])
+onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3.onnx")
+onnx_models_hd_fn = ("nn/models/nnue/onnx/nnue_768_128_32_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_hd.onnx")
+onnx_models_ft_acc_fn = (None, "nn/models/nnue/bin/ft_acc_HKP_256_3232_v3.bin")
+for i in [1]:
+    export_model(pt_models_fn[i], models[i], onnx_models_fn[i])
+    export_nnue_accumulator_head(pt_models_fn[i], models[i], onnx_models_hd_fn[i])
+    export_feature_transformer(pt_models_fn[i], models[i], onnx_models_ft_acc_fn[i])

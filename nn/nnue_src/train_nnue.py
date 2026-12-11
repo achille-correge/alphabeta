@@ -195,10 +195,11 @@ N_TRAIN = 347_000_000
 N_VAL   = 3_000_00
 SPLIT1  = N_TRAIN / (N_TRAIN+N_VAL) * 100
 SPLIT2  = N_VAL / (N_TRAIN+N_VAL) * 100
-EPOCH_SIZE = 10_000_000  # Pseudo epoch size for cool printing purposes
-BATCH_SIZE = 2048
+EPOCH_SIZE = 30_000_000  # Pseudo epoch size for cool printing purposes
+BATCH_SIZE = 8192
 BLOCK_SIZE = 5*BATCH_SIZE
 N_BATCH_PRINT = (100_000_000 // BATCH_SIZE)
+START_LR = 8e-3
 
 N_TRAIN -= N_TRAIN % BLOCK_SIZE
 N_VAL -= N_VAL % BLOCK_SIZE
@@ -227,7 +228,7 @@ CP_SCALE = 400.0
 best_val_loss = float("inf")
 
 nets = (net0, net1)
-names = ("nnue_768_128_32.pt", "nnue_HKP_256_3232_v2.pt")
+names = ("nnue_768_128_32.pt", "nnue_HKP_256_3232_v4.pt")
 
 train_dataset, val_loader = dataset_loader(
     INPUT_FILENALE,
@@ -241,7 +242,7 @@ for i in MODELS_TO_TRAIN_IDX:
     net = nets[i]
     name = names[i]
 
-    optimizer = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(net.parameters(), lr=START_LR, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode="min", factor=0.5, patience=4, cooldown=1, min_lr=1e-5,
     )

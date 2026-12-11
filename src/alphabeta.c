@@ -5,6 +5,7 @@
 
 #include "types.h"
 #include "chess_logic.h"
+#include "nnue/nnue_accumulator.h"
 #include "eval.h"
 #include "cnn_eval.h"
 #include "nnue/nnue_ft.h"
@@ -73,6 +74,7 @@ MoveScore alphabeta(SearchContext *ctx, int alpha, int beta, int depth, Position
         return result;
     }
     BoardState new_board_s_val;
+    NnueAccumulator child_accumulator;
     PositionList new_board_history_val;
     BoardState *new_board_s = &new_board_s_val;
     PositionList *new_board_history = &new_board_history_val;
@@ -136,8 +138,7 @@ MoveScore alphabeta(SearchContext *ctx, int alpha, int beta, int depth, Position
         }
         swap_best_move(move_list, i);
         Move new_move = move_list->moves[i];
-        *new_board_s = *board_s;
-        new_board_s = move_piece(new_board_s, new_move);
+        nnue_prepare_child(new_board_s, board_s, new_move, &child_accumulator);
         new_board_history->board_s = new_board_s;
         int new_score;
         MoveScore new_move_score = alphabeta(ctx, -beta, -alpha, depth + 1, new_board_history, new_move, empty_move());
@@ -192,10 +193,15 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
     cnn_init(cnn, "/usr/local/share/felabot/cnn_18_3232_16_int8.onnx");
     NnueFeatureTransformer ft_val;
     NnueFeatureTransformer *ft = &ft_val;
-    nnue_ft_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/ft_acc_HKP_256_3232_v2.bin", ft );
+    if (!nnue_ft_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/ft_acc_HKP_256_3232_v3.bin", ft ))
+        abort();
     NnueVnniHead head_val;
     NnueVnniHead *head = &head_val;
-    nnue_vnni_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/head_vnni_nnue_HKP_256_3232_v2.bin", head );
+    if (!nnue_vnni_load( "/home/achille/Documents/perso/chess/alphabeta/nn/models/nnue/bin/head_vnni_nnue_HKP_256_3232_v3_int16.bin", head ))
+        abort();
+    // Search-local cache lifetime: bind before search, detach before returning.
+    NnueAccumulator root_accumulator;
+    nnue_accumulator_bind_root(board_history->board_s, &root_accumulator);
     SearchContext ctx = {
         .max_depth = 1,
         .table = tt,
@@ -251,6 +257,7 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
             break;
         }
     }
+    board_history->board_s->nnue_accumulator = NULL;
     nnue_vnni_free(head);
     nnue_ft_free(ft);
     return move;

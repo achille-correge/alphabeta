@@ -1,5 +1,9 @@
 #include "nnue/nnue_ft.h"
 
+/* FT_MAGIC NNUEFT01 stores FP32 embeddings and biases, not int8.
+ * Keep the incremental accumulators in FP32; nnue_vnni_eval quantizes
+ * their ReLU outputs to uint16 using the calibrated input scale. */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,7 +156,7 @@ int nnue_ft_load(
     if (
         (size_t)ft->num_features
         >
-        SIZE_MAX / (size_t)ft->hidden_size
+        SIZE_MAX / sizeof(float) / (size_t)ft->hidden_size
     ) {
         fprintf(
             stderr,

@@ -1,4 +1,6 @@
-# FULL ChatGPT
+"""Export uint16-activation / int16-weight NNUE heads (binary version 2, int64 accumulators)."""
+
+import os
 
 import struct
 import numpy as np
@@ -6,8 +8,8 @@ import onnx
 from onnx import numpy_helper
 
 
-MAGIC = b"NNUEVNN1"
-VERSION = 1
+MAGIC = b"NNUEVNN2"
+VERSION = 2
 
 FLAG_RELU = 1
 FLAG_FINAL = 2
@@ -77,30 +79,9 @@ def _make_layer(
         f"{layer_name}.weight_zero_point",
     )
 
-    b_name = _find_name(
-        tensors,
-        f"{layer_name}.bias_quantized",
-    )
-
-    bs_name = _find_name(
-        tensors,
-        f"{layer_name}.bias_quantized_scale",
-    )
-
-    bzp_name = _find_name(
-        tensors,
-        f"{layer_name}.bias_quantized_zero_point",
-    )
-
-    w = np.asarray(
-        tensors[w_name],
-        dtype=np.int8,
-    )
-
-    bias = np.asarray(
-        tensors[b_name],
-        dtype=np.int32,
-    )
+    w = np.asarray(tensors[w_name])
+    if w.dtype != np.dtype("int16"):
+        raise TypeError(f"{w_name}: expected int16, got {w.dtype}; requantize the FP32 model")
 
     weight_scale = float(
         _scalar(tensors, ws_name)
@@ -173,13 +154,47 @@ def _make_layer(
             )
         )
     
-    bias_scale = float(
-        _scalar(tensors, bs_name)
-    )
+    scales = (input_scale, weight_scale, pre_scale, next_scale)
+    if not all(np.isfinite(v) and v > 0 for v in scales):
+        raise ValueError(f"{layer_name}: scales must be finite and positive")
+    if not -32768 <= weight_zp <= 32767:
+        raise ValueError(f"{layer_name}: weight zero point is outside int16")
+    if not all(0 <= zp <= 65535 for zp in (input_zp, pre_zp, next_zp)):
+        raise ValueError(f"{layer_name}: activation zero point is outside uint16")
+    for q_name in (input_q_name, linear_output_q_name, next_input_q_name):
+        if q_name is not None:
+            zp = np.asarray(tensors[f"{q_name}_zero_point"])
+            if zp.dtype != np.dtype("uint16"):
+                raise TypeError(f"{q_name}: expected uint16 activation zero point")
 
-    bias_zp = int(
-        _scalar(tensors, bzp_name)
-    )
+    # QuantizeBias=False preserves the ONNX bias in FP32. Use int64 in
+    # the native engine, since input_scale * weight_scale can be very small.
+    expected_bias_scale = float(np.float32(input_scale * weight_scale))
+    try:
+        b_name = _find_name(tensors, f"{layer_name}.bias")
+    except KeyError:
+        b_name = _find_name(tensors, f"{layer_name}.bias_quantized")
+        bs_name = _find_name(tensors, f"{layer_name}.bias_quantized_scale")
+        bzp_name = _find_name(tensors, f"{layer_name}.bias_quantized_zero_point")
+        if int(_scalar(tensors, bzp_name)) != 0:
+            raise ValueError(f"{layer_name}: bias zero point must be zero")
+        if not np.isclose(_scalar(tensors, bs_name), expected_bias_scale,
+                          rtol=1e-4, atol=0.0):
+            raise ValueError(f"{layer_name}: unexpected bias scale")
+        bias = np.asarray(tensors[b_name])
+        if bias.dtype not in (np.dtype("int32"), np.dtype("int64")):
+            raise TypeError(f"{b_name}: expected int32/int64 bias")
+        bias = bias.astype(np.int64)
+    else:
+        bias_float = np.asarray(tensors[b_name], dtype=np.float64)
+        if not np.isfinite(expected_bias_scale) or expected_bias_scale <= 0:
+            raise ValueError(f"{layer_name}: invalid bias scale")
+        bias_q = np.rint(bias_float / expected_bias_scale)
+        # The upper bound is exclusive: float64 rounds INT64_MAX to 2**63.
+        if (not np.isfinite(bias_q).all() or
+                np.any(bias_q < -(2**63)) or np.any(bias_q >= 2**63)):
+            raise OverflowError(f"{layer_name}: bias does not fit int64")
+        bias = bias_q.astype(np.int64)
 
     if w.ndim != 2:
         raise ValueError(
@@ -193,106 +208,44 @@ def _make_layer(
             f"Invalid bias shape {bias.shape}"
         )
 
-    if in_dim % 4 != 0:
+    if in_dim == 0 or out_dim == 0 or in_dim % 2 != 0:
         raise ValueError(
-            "VNNI packing requires in_dim % 4 == 0"
+            "int16 packing requires in_dim % 2 == 0"
         )
 
-    # Pour VPDPBUSD, c'est beaucoup plus simple si
-    # les poids sont symétriques.
     if weight_zp != 0:
-        raise ValueError(
-            f"{layer_name}: weight zero point "
-            f"is {weight_zp}, expected 0"
-        )
+        raise ValueError(f"{layer_name}: weight zero point must be zero")
 
-    if bias_zp != 0:
-        raise ValueError(
-            f"{layer_name}: bias zero point "
-            f"is {bias_zp}, expected 0"
-        )
-
-    expected_bias_scale = (
-        input_scale * weight_scale
-    )
-
-    if not np.isclose(
-        bias_scale,
-        expected_bias_scale,
-        rtol=1e-4,
-        atol=1e-10,
-    ):
-        raise ValueError(
-            f"{layer_name}: unexpected bias scale: "
-            f"{bias_scale} vs "
-            f"{expected_bias_scale}"
-        )
-
-    # -------------------------------------------------
-    # Correction du zero-point de l'activation.
-    #
-    # Ce qu'on veut :
-    #
-    # sum((qx - zx) * qw) + bias
-    #
-    # VNNI calcule :
-    #
-    # sum(qx * qw)
-    #
-    # donc on transforme le biais en :
-    #
-    # bias' = bias - zx * sum(qw)
-    # -------------------------------------------------
-
+    # Center uint16 inputs by 32768 for signed AVX2 multiplication.
+    # sum((qx - zx) * qw) + bias = sum((qx - 32768) * qw) + corrected_bias
     weight_sums = (
         w.astype(np.int32)
         .sum(axis=1, dtype=np.int64)
     )
 
-    corrected_bias_64 = (
-        bias.astype(np.int64)
-        - input_zp * weight_sums
-    )
+    # Python integers avoid overflow while checking the corrected bias.
+    corrected_bias_values = [int(b) + (32768 - input_zp) * int(total)
+                             for b, total in zip(bias, weight_sums)]
+    # Same conservative bound as the loader, including intermediate sums.
+    dot_bound = in_dim * (32768 * 32768)
+    if any(abs(v) > np.iinfo(np.int64).max - dot_bound
+           for v in corrected_bias_values):
+        raise OverflowError(f"{layer_name}: accumulation may overflow int64")
+    corrected_bias = np.asarray(corrected_bias_values, dtype=np.int64)
 
-    if (
-        corrected_bias_64.min()
-        < np.iinfo(np.int32).min
-        or corrected_bias_64.max()
-        > np.iinfo(np.int32).max
-    ):
-        raise OverflowError(
-            f"{layer_name}: corrected bias "
-            f"does not fit int32"
-        )
-
-    corrected_bias = (
-        corrected_bias_64.astype(np.int32)
-    )
-
-    # -------------------------------------------------
-    # Packing VNNI :
-    #
-    # packed[group_k][output][4]
-    #
-    # Pour chaque output :
-    #     w[k+0], w[k+1], w[k+2], w[k+3]
-    #
-    # On pad les outputs à un multiple de 8 :
-    # parfait pour AVX-VNNI 256 bits.
-    # -------------------------------------------------
-
+    # packed[group_k][output][2], outputs padded to a multiple of eight.
     out_padded = _round_up(out_dim, 8)
 
-    groups = in_dim // 4
+    groups = in_dim // 2
 
     packed = np.zeros(
-        (groups, out_padded, 4),
-        dtype=np.int8,
+        (groups, out_padded, 2),
+        dtype=np.int16,
     )
 
     unpacked_groups = (
         w
-        .reshape(out_dim, groups, 4)
+        .reshape(out_dim, groups, 2)
         .transpose(1, 0, 2)
     )
 
@@ -302,7 +255,7 @@ def _make_layer(
 
     padded_bias = np.zeros(
         out_padded,
-        dtype=np.int32,
+        dtype=np.int64,
     )
 
     padded_bias[:out_dim] = (
@@ -312,9 +265,9 @@ def _make_layer(
     if final:
         # Conversion directe :
         #
-        # int32 accumulator -> évaluation réelle
+        # int64 accumulator -> évaluation réelle
         #
-        # Aucun passage en uint8.
+        # Aucun passage en int16.
         acc_to_pre = (
             input_scale
             * weight_scale
@@ -323,7 +276,7 @@ def _make_layer(
         pre_to_next = 1.0
 
     else:
-        # int32 accumulator -> QuantizeLinear après Linear
+        # int64 accumulator -> QuantizeLinear après Linear
         acc_to_pre = (
             input_scale
             * weight_scale
@@ -334,6 +287,10 @@ def _make_layer(
         pre_to_next = (
             pre_scale / next_scale
         )
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        factors = np.asarray((*scales, acc_to_pre, pre_to_next), dtype=np.float32)
+    if not np.all(np.isfinite(factors) & (factors > 0)):
+        raise ValueError(f"{layer_name}: scales/factors cannot be stored as positive FP32")
     print(
         f"{layer_name}: "
         f"{in_dim} -> {out_dim}, "
@@ -407,6 +364,10 @@ def export_vnni_head(
         ),
     ]
 
+    dimensions = [(layer["in_dim"], layer["out_dim"]) for layer in layers]
+    if dimensions != [(512, 32), (32, 32), (32, 1)]:
+        raise ValueError(f"Unsupported native head architecture: {dimensions}")
+    os.makedirs(os.path.dirname(output_filename) or ".", exist_ok=True)
     with open(output_filename, "wb") as f:
         f.write(MAGIC)
 
@@ -446,7 +407,7 @@ def export_vnni_head(
             # zero points
             f.write(
                 struct.pack(
-                    "<BbBB",
+                    "<HhHH",
                     layer["input_zp"],
                     layer["weight_zp"],
                     layer["pre_zp"],
@@ -457,12 +418,12 @@ def export_vnni_head(
             f.write(
                 np.asarray(
                     layer["bias"],
-                    dtype="<i4",
+                    dtype="<i8",
                 ).tobytes()
             )
 
             f.write(
-                layer["weights"].tobytes(
+                np.asarray(layer["weights"], dtype="<i2").tobytes(
                     order="C"
                 )
             )
@@ -472,10 +433,11 @@ def export_vnni_head(
         f"{output_filename}"
     )
 
-export_vnni_head(
-    "nn/models/nnue/onnx/"
-    "nnue_HKP_256_3232_v2_hd_int8.onnx",
-
-    "nn/models/nnue/bin/"
-    "head_vnni_nnue_HKP_256_3232_v2.bin",
-)
+if __name__ == "__main__":
+    export_vnni_head(
+        "nn/models/nnue/onnx/"
+        "nnue_HKP_256_3232_v3_hd_int16.onnx",
+    
+        "nn/models/nnue/bin/"
+        "head_vnni_nnue_HKP_256_3232_v3_int16.bin",
+    )

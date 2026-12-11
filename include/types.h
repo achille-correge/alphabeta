@@ -2,7 +2,10 @@
 #define TYPES_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#define NNUE_FT_HIDDEN_SIZE 256
 
 #define MAX_SEARCH_PLY 64
 #define MAX_MOVES 512
@@ -49,6 +52,8 @@ typedef struct
     PieceType promotion;
 } Move;
 
+typedef struct NnueAccumulator NnueAccumulator;
+
 typedef struct
 {
     Piece board[8][8];
@@ -65,6 +70,9 @@ typedef struct
     Bitboard color_bb[2];
     Bitboard all_pieces_bb[2][6];
     uint64_t hash;
+    // Optional search-owned cache; no FT arrays copied with the board.
+    // Plain move_piece() invalidates this pointer. Never free it with the board.
+    NnueAccumulator *nnue_accumulator;
     int phase;
 } BoardState;
 

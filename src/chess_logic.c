@@ -153,6 +153,7 @@ PositionList *save_position(BoardState *board_s, PositionList *pos_l)
         return NULL;
     }
     *board_s_copy = *board_s;
+    board_s_copy->nnue_accumulator = NULL; // Saved history outlives search-local caches.
     PositionList *new_list = malloc(sizeof(PositionList));
     if (new_list == NULL)
     {
@@ -339,6 +340,7 @@ BoardState *move_piece(BoardState *board_s, Move sel_move)
     {
         return board_s;
     }
+    board_s->nnue_accumulator = NULL; // Plain moves have no FT; invalidate cached sums.
     // fprintf(stderr, "move_piece: color: %c, init_coords: (%d, %d), new_coords: (%d, %d)\n", move_piece.color, init_coords.x, init_coords.y, new_coords.x, new_coords.y);
     // update board
     if (board_s->white_pawn_passant != -1)
@@ -481,6 +483,7 @@ BoardState *init_board()
     board_s->all_pieces_bb[WHITE][KING] = init_white_kings();
     board_s->all_pieces_bb[BLACK][KING] = init_black_kings();
 
+    board_s->nnue_accumulator = NULL;
     board_s->phase = 24; // starting phase (all pieces except kings)
     board_s->hash = get_zobrist_hash(board_s);
 

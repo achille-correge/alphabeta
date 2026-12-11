@@ -5,6 +5,7 @@
 
 #include "types.h"
 #include "chess_logic.h"
+#include "nnue/nnue_accumulator.h"
 #include "eval.h"
 #include "cnn_eval.h"
 #include "nnue/nnue_eval.h"
@@ -185,6 +186,7 @@ Score quiesce(SearchContext *ctx, int alpha, int beta, int depth, PositionList *
     // Tri des captures (MVV-LVA recommandé ici)
     score_moves(board_s, capture_list, empty_move(), depth, NULL);
     BoardState new_board_s_val;
+    NnueAccumulator child_accumulator;
     PositionList new_board_history_val;
     BoardState *new_board_s = &new_board_s_val;
     PositionList *new_board_history = &new_board_history_val;
@@ -206,8 +208,7 @@ Score quiesce(SearchContext *ctx, int alpha, int beta, int depth, PositionList *
         // fprintf(stderr, "depth: %d i0: %d / %d\n", depth, i+1, capture_list->size);
         // Exécution du coup
 
-        *new_board_s = *board_history->board_s;
-        new_board_s = move_piece(new_board_s, new_move);
+        nnue_prepare_child(new_board_s, board_s, new_move, &child_accumulator);
         new_board_history->board_s = new_board_s;
 
         Score score = -quiesce(ctx, -beta, -alpha, depth + 1, new_board_history);
