@@ -7,7 +7,6 @@
 #include "chess_logic.h"
 #include "nnue/nnue_accumulator.h"
 #include "eval.h"
-#include "cnn_eval.h"
 #include "nnue/nnue_eval.h"
 #include "alphabeta.h"
 #include "bitboards_moves.h"
@@ -38,18 +37,6 @@ Score negamax_score(PositionList *board_history)
     else
     {
         return -eval(board_history);
-    }
-}
-
-Score cnn_negamax_score(CNN *cnn, PositionList *board_history)
-{
-    if (board_history->board_s->player == WHITE)
-    {
-        return cnn_eval(cnn, board_history);
-    }
-    else
-    {
-        return -cnn_eval(cnn, board_history);
     }
 }
 
@@ -158,9 +145,7 @@ Score quiesce(SearchContext *ctx, int alpha, int beta, int depth, PositionList *
     // C'est le score si on décidait d'arrêter les échanges ici.
     
     // Score stand_pat = negamax_score(board_history);
-    // Score stand_pat0 = cnn_negamax_score(ctx->cnn, board_history);
     Score stand_pat = nnue_negamax_score(ctx->head, ctx->ft, board_history);
-    // printf("%d, %d\n", stand_pat0, stand_pat);
 
     BoardState *board_s = board_history->board_s;
     Color color = board_s->player;

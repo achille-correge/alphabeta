@@ -20,8 +20,6 @@ The gcc pipeline
 
 These files can be created via all the python files in `nn/nnue/src`.
 
-Alternatively for the moment you can do similar things with a cnn.
-
 I might update the weights later and modify the make so it automatically downloads the weight and install at the right place.
 
 * `make`

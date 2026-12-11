@@ -2,10 +2,10 @@
 CC = gcc
 
 # Define the compiler flags
-CFLAGS = -Wall -Iinclude -I/usr/local/include/onnxruntime -march=native -O3 -mavx2
+CFLAGS = -Wall -Iinclude -march=native -O3 -mavx2
 
-LDFLAGS = -L/usr/local/lib
-LDLIBS = -lonnxruntime -lm
+LDFLAGS =
+LDLIBS = -lm
 
 # Define the source files
 SRCS = $(filter-out src/make_magic.c src/make_zobrist.c, $(wildcard src/*.c))

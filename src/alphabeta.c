@@ -7,7 +7,6 @@
 #include "chess_logic.h"
 #include "nnue/nnue_accumulator.h"
 #include "eval.h"
-#include "cnn_eval.h"
 #include "nnue/nnue_ft.h"
 #include "nnue/nnue_vnni.h"
 #include "alphabeta.h"
@@ -188,9 +187,6 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
     // double nps;
     double total_nodes;
     double total_nps;
-    CNN cnn_val;
-    CNN *cnn = &cnn_val;
-    cnn_init(cnn, "/usr/local/share/felabot/cnn_18_3232_16_int8.onnx");
     NnueFeatureTransformer ft_val;
     NnueFeatureTransformer *ft = &ft_val;
     if (!nnue_ft_load( "/usr/local/share/felabot/ft_acc_HKP_256_3232_v3.bin", ft ))
@@ -208,7 +204,6 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
         .start_clk = glob_start,
         .max_time = max_time,
         .killer_moves = { {empty_move()} },
-        .cnn = cnn,
         .ft = ft,
         .head = head
     };

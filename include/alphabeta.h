@@ -4,7 +4,6 @@
 #include "chess_logic.h"
 #include "types.h"
 #include "eval.h"
-#include "cnn_eval.h"
 #include "nnue/nnue_ft.h"
 #include "nnue/nnue_vnni.h"
 
@@ -20,7 +19,6 @@ typedef struct {
     int quiesce_inodes;
     bool search_interrupted;
     Move killer_moves[2][MAX_SEARCH_PLY];
-    CNN *cnn;
     NnueFeatureTransformer *ft;
     NnueVnniHead *head;
 } SearchContext;
