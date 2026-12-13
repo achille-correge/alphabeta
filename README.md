@@ -18,9 +18,9 @@ The gcc pipeline
 ### Running it
 * Have the feature accumulator and vnni of the nnue in `/usr/local/share/felabot/ft_acc_HKP_256_3232_v3.bin` and `/usr/local/share/felabot/head_vnni_nnue_HKP_256_3232_v3_int16.bin`
 
-These files can be created via all the python files in `nn/nnue/src`.
+These files can be created via all the python files in `nn/nnue/src`. See footnotes on how to train them
 
-I might update the weights later and modify the make so it automatically downloads the weight and install at the right place.
+I might update the weights later and make a script that automatically downloads the weights and install at the right place.
 
 * `make`
 * The binary is in `builds` and runs (with uci)
@@ -41,3 +41,14 @@ I might update the weights later and modify the make so it automatically downloa
 * Some code cleaning and optimizations, better UCI handling
 * And a lot of chess optimizations (again, see [TODO.txt](./TODO.txt))
 * In the future another alphazero like MC-NN based engine
+
+
+## Footnotes
+
+### training the nnue
+
+Steps:
+* python nn/nnue_src/nnue.py # with MODE = "preprocess".
+* python nn/nnue_src/train_nnue.py.
+* Set MODE = "export" and run nnue.py again, then quantization_nnue.py, then export_vnni.py.
+* Copy the two v5 .bin files to /usr/local/share/felabot/, then run your SPRT test.

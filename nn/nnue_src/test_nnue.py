@@ -62,8 +62,8 @@ def big_error(a, b):
 
 
 
-inputs_filename = "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy"
-targets_filename = "nn/training-data/evals_350M_shuffled.npy"
+inputs_filename = "nn/training-data/idx_nnue_HalfKP_stm_v5.npy"
+targets_filename = "nn/training-data/evals_stm_v5.npy"
 
 if FORCE_CPU:
     device = torch.device("cpu")
@@ -78,7 +78,7 @@ else:
 net0 = Nnue128().to(device)
 net1 = Nnue256x2_HKP().to(device)
 nets = (net0, net1)
-nets_path = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v2.pt")
+nets_path = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v5.pt")
 
 for i in TESTED_NETS_IDX:
     nets[i].load_state_dict(

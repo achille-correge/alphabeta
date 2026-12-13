@@ -15,11 +15,6 @@ def big_error(a, b):
     y = max(np.abs(a),np.abs(b))
     return (np.sign(a) != np.sign(b) and np.abs(a-b) >= 200) or ((y >= 4*x) and y >= 200 and x <= 200)
 
-def switch_768_pov(board_array):
-    x = x.reshape(12, 8, 8)
-    x = x[[6,7,8,9,10,11, 0,1,2,3,4,5], ::-1, :]
-    return x.reshape(768)
-
 class MyDataset(Dataset):
     def __init__(self, x_path, y_path):
         self.X = np.load(x_path, mmap_mode="r")
@@ -88,11 +83,11 @@ def train_epoch(net, loader, optimizer, criterion, device, n_positions, is_doubl
         inputs = inputs.to(device)
         targets = targets.to(device)
 
-        indices_w = inputs[:, 0, :]
-        indices_b = inputs[:, 1, :]
+        indices_stm = inputs[:, 0, :]
+        indices_nstm = inputs[:, 1, :]
 
         optimizer.zero_grad(set_to_none=True)
-        predictions = net(indices_w, indices_b)
+        predictions = net(indices_stm, indices_nstm)
 
         pred_wdl = torch.sigmoid(predictions / CP_SCALE)
         target_wdl = torch.sigmoid(targets / CP_SCALE)
@@ -128,10 +123,10 @@ def evaluate(net, loader, split, criterion, device, n_positions):
 
             inputs = inputs.to(device)
             targets = targets.to(device)
-            indices_w = inputs[:, 0, :]
-            indices_b = inputs[:, 1, :]
+            indices_stm = inputs[:, 0, :]
+            indices_nstm = inputs[:, 1, :]
 
-            predictions = net(indices_w, indices_b)
+            predictions = net(indices_stm, indices_nstm)
 
             pred_wdl = torch.sigmoid(predictions / CP_SCALE)
             target_wdl = torch.sigmoid(targets / CP_SCALE)
@@ -191,26 +186,29 @@ print(f"torch.cuda available: {torch.cuda.is_available()}")
 if torch.cuda.is_available():
     print(torch.cuda.get_device_name(0))
 
-N_TRAIN = 347_000_000
-N_VAL   = 3_000_00
-SPLIT1  = N_TRAIN / (N_TRAIN+N_VAL) * 100
-SPLIT2  = N_VAL / (N_TRAIN+N_VAL) * 100
+INPUT_FILENALE = "nn/training-data/idx_nnue_HalfKP_stm_v5.npy"
+TARGET_FILENAME = "nn/training-data/evals_stm_v5.npy"
+
 EPOCH_SIZE = 30_000_000  # Pseudo epoch size for cool printing purposes
 BATCH_SIZE = 8192
 BLOCK_SIZE = 5*BATCH_SIZE
 N_BATCH_PRINT = (100_000_000 // BATCH_SIZE)
-START_LR = 8e-3
 
-N_TRAIN -= N_TRAIN % BLOCK_SIZE
+# Le nombre de positions dépend du filtrage au preprocessing : on le lit dans le fichier
+N_TOTAL = len(np.load(TARGET_FILENAME, mmap_mode="r"))
+N_VAL   = 3_000_000
 N_VAL -= N_VAL % BLOCK_SIZE
+N_TRAIN = (N_TOTAL - N_VAL) - (N_TOTAL - N_VAL) % BLOCK_SIZE
+print(f"dataset: {N_TOTAL:,} positions, train={N_TRAIN:,}, val={N_VAL:,}")
+
+# LR : décroissance cosinus de START_LR à MIN_LR sur EPOCHS pseudo-epochs
+START_LR = 4e-3
+MIN_LR = 1e-5
 
 START_EPOCH_COUNT = 0
-EPOCHS = 180
+EPOCHS = 120 #nombre de pseudo-epochs
 
 MODELS_TO_TRAIN_IDX = [1]
-
-INPUT_FILENALE = "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy"
-TARGET_FILENAME = "nn/training-data/evals_350M_shuffled.npy"
 
 SEED=42
 torch.manual_seed(SEED)
@@ -228,7 +226,7 @@ CP_SCALE = 400.0
 best_val_loss = float("inf")
 
 nets = (net0, net1)
-names = ("nnue_768_128_32.pt", "nnue_HKP_256_3232_v4.pt")
+names = ("nnue_768_128_32.pt", "nnue_HKP_256_3232_v5.pt")
 
 train_dataset, val_loader = dataset_loader(
     INPUT_FILENALE,
@@ -243,8 +241,8 @@ for i in MODELS_TO_TRAIN_IDX:
     name = names[i]
 
     optimizer = torch.optim.AdamW(net.parameters(), lr=START_LR, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode="min", factor=0.5, patience=4, cooldown=1, min_lr=1e-5,
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=EPOCHS, eta_min=MIN_LR,
     )
 
     start_epoch = START_EPOCH_COUNT
@@ -281,7 +279,7 @@ for i in MODELS_TO_TRAIN_IDX:
             f"lr={lr:.2e}"
         )
 
-        scheduler.step(val["loss"])
+        scheduler.step()
 
         if val["loss"] < best_val_loss:
             best_val_loss = val["loss"]

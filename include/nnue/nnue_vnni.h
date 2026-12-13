@@ -25,6 +25,7 @@ typedef struct {
 
 int nnue_vnni_load(const char *filename, NnueVnniHead *head);
 void nnue_vnni_free(NnueVnniHead *head);
-float nnue_vnni_eval(const NnueVnniHead *head, const float acc_w[256], const float acc_b[256]);
+// acc_stm: side to move's accumulator, acc_nstm: opponent's. Score is from the side to move's view.
+float nnue_vnni_eval(const NnueVnniHead *head, const float acc_stm[256], const float acc_nstm[256]);
 
 #endif

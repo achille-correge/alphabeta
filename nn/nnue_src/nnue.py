@@ -51,10 +51,15 @@ PIECE_TO_CHANNEL_HKP = {
 NUM_FEATURES_HKP = 64 * 640
 PAD_IDX_HKP = NUM_FEATURES_HKP
 
+# Les index HalfKP vont de 0 à PAD_IDX_HKP = 40960 : ça tient dans un uint16
+# (deux fois moins de place sur le disque qu'en int32).
+INDEX_DTYPE = np.uint16
+assert PAD_IDX_HKP <= np.iinfo(INDEX_DTYPE).max
+
 SHUFFLE_RECORD_DTYPE = np.dtype([
     ("key_hi", np.uint64),
     ("key_lo", np.uint64),
-    ("x", np.int32, (2, 32)),
+    ("x", INDEX_DTYPE, (2, 32)),
     ("y", np.float32),
 ])
 
@@ -155,12 +160,13 @@ class Nnue256x2_HKP(nn.Module):
             + self.bias
         )
 
-    def forward(self, indices_w, indices_b):
-        # indices: (batch, 2*max_pieces=2*32)
-        x_w = self.accumulator(indices_w)           # i_us   -> (batch, 256) (clamp c'est du relu borné)
-        x_b = self.accumulator(indices_b)       # i_them -> (batch, 256)
+    def forward(self, indices_stm, indices_nstm):
+        # indices: (batch, 32), vue du trait (stm) puis vue de l'adversaire (nstm)
+        # Sortie : évaluation du point de vue du joueur au trait
+        x_stm = self.accumulator(indices_stm)       # -> (batch, 256)
+        x_nstm = self.accumulator(indices_nstm)     # -> (batch, 256)
 #
-        x1 = F.relu(torch.cat((x_w, x_b), dim=1))
+        x1 = F.relu(torch.cat((x_stm, x_nstm), dim=1))
         x2 = F.relu(self.hl2(x1))
         x3 = F.relu(self.hl3(x2))
         #x = torch.clamp(torch.cat((x_us, x_them), dim=1), 0, 100)    # x_us.x_them -> (batch, 256)
@@ -194,8 +200,8 @@ class Nnue256x2_HKP(nn.Module):
 #        print("HL3 >= 100:", (hl3 >= 100).float().mean().item())
         return self.fc(x3)
         
-    def forward_accumulator(self, acc_w, acc_b):
-        x = torch.cat((acc_w, acc_b), dim=1)
+    def forward_accumulator(self, acc_stm, acc_nstm):
+        x = torch.cat((acc_stm, acc_nstm), dim=1)
 
         x = F.relu(x)
         x = F.relu(self.hl2(x))
@@ -212,8 +218,8 @@ class NnueAccumulatorHead(nn.Module):
         super().__init__()
         self.model = model
 
-    def forward(self, acc_w, acc_b):
-        return self.model.forward_accumulator(acc_w, acc_b)
+    def forward(self, acc_stm, acc_nstm):
+        return self.model.forward_accumulator(acc_stm, acc_nstm)
 
 def board_to_tensor(board):
     """
@@ -232,9 +238,12 @@ def board_to_tensor(board):
 
 def board_to_HalfKP_idx(board):
     """
-    Convertit un échiquier en liste d'index pour entrée HalfKP
+    Convertit un échiquier en liste d'index pour entrée HalfKP.
+
+    Ligne 0 : vue du joueur au trait (stm), ligne 1 : vue de l'adversaire (nstm).
+    La vue des noirs est retournée verticalement avec les couleurs inversées
     """
-    x = np.full((2, 32), PAD_IDX_HKP, dtype=np.int32)
+    x = np.full((2, 32), PAD_IDX_HKP, dtype=INDEX_DTYPE)
     x1 = x[0]
     x2 = x[1]
     white_king_square = board.king(chess.WHITE)
@@ -251,7 +260,25 @@ def board_to_HalfKP_idx(board):
             x1[i] = 640*wk_idx+channel_white_pov*64+(7 - row)*8+col
             x2[i] = 640*bk_idx+channel_black_pov*64+row*8+col
             i+=1
+    if board.turn == chess.BLACK:
+        x = x[::-1].copy()
     return x
+
+def is_noisy(board, best_move):
+    """
+    Position pas "quiet" : en échec, ou le meilleur coup est une prise / promotion.
+    L'éval statique ne voit pas la tactique que le score de Stockfish contient,
+    Pour ça, le moteur n'appelle l'éval qu'au stand pat de la quiescence (positions calmes).
+    Donc ces postions sont inutiles à l'entrainement, ne seront jamais vraiment évaluées et même au contraire bruitent l'entrainement
+    Sans meilleur coup connu, on ne peut pas trancher : on la considère bruitée.
+    """
+    if best_move is None:
+        return True
+    return (
+        board.is_check()
+        or board.is_capture(best_move)
+        or best_move.promotion is not None
+    )
 
 def mate_weight(mate_in, bonus=1.0, tau=6.0):
     n = np.abs(mate_in)
@@ -305,72 +332,121 @@ def get_score_and_move(pv, board, mate_score_cp=900):
 
     return score_cp, best_move
 
-def extract_positions(jsonl_zst_file, max_positions=None, min_depth=20, mate_score_cp=2300, return_move=False,):
+def print_filter_stats(stats):
+    read = max(stats["read"], 1)
+    print("=== Filtrage des positions ===")
+    for key, value in stats.items():
+        print(f"{key:15s}: {value:>13,} ({value / read * 100:6.2f}%)")
+
+def extract_positions(
+    jsonl_zst_file,
+    max_positions=None,
+    min_depth=20,
+    mate_score_cp=2300,
+    return_move=False,
+    filter_noisy=True,
+    mate_rate=0.2,
+    max_abs_cp=100000,
+):
     """
     Lit lichess_db_eval.jsonl.zst en streaming.
 
     Yield par défaut:
-        X : HalfKP indexes
-        y : évaluation en pions
+        X : HalfKP indexes, ligne 0 = vue du joueur au trait
+        y : évaluation en centipions du point de vue du joueur au trait
 
     Si return_move=True:
         X, y, best_move
+
+    Filtres (tous optionnels) :
+        drop_mates   : retire les positions avec un score de mat
+        filter_noisy : retire les positions en échec ou dont le meilleur coup
+                       est une prise / promotion (voir is_noisy)
+        max_abs_cp   : retire les positions avec |eval| > max_abs_cp (None = pas de limite)
     """
 
-    count = 0
     dctx = zstd.ZstdDecompressor()
 
-    invalid_board_count=0
-    filtered_eval=0
+    # "read" compte les lignes lues, les autres clés pourquoi elles sont gardées / retirées
+    stats = {
+        "read": 0,
+        "no_eval": 0,
+        "low_depth": 0,
+        "invalid_board": 0,
+        "mate": 0,
+        "noisy": 0,
+        "abs_cp": 0,
+        "kept": 0,
+    }
 
     with open(jsonl_zst_file, "rb") as compressed:
         with dctx.stream_reader(compressed) as reader:
             text_stream = io.TextIOWrapper(reader, encoding="utf-8")
             for line in text_stream:
+                stats["read"] += 1
                 try:
                     data = json.loads(line)
                 except json.JSONDecodeError:
+                    stats["no_eval"] += 1
                     continue
 
                 fen = data.get("fen")
                 evals = data.get("evals")
                 if not fen or not evals:
+                    stats["no_eval"] += 1
                     continue
 
                 # Choisit l'analyse pv de stockfish à utiliser
                 pv = get_best_pv(evals, min_depth=min_depth)
                 if pv is None:
-                    filtered_eval+=1
+                    stats["low_depth"] += 1
                     continue
+
+                if "mate" in pv:
+                    stats["mate"] += 1
+                    if np.random.rand()>mate_rate:
+                        continue
 
                 # Retourne le meilleur score et coup de cette pv
                 try:
                     board = chess.Board(fen)
                 except ValueError:
+                    stats["invalid_board"] += 1
                     continue
                 if not board.is_valid():
-                    invalid_board_count += 1
+                    stats["invalid_board"] += 1
                     continue
                 score, best_move = get_score_and_move(pv, board, mate_score_cp=mate_score_cp)
                 if score is None:
+                    stats["no_eval"] += 1
                     continue
 
-                count += 1
+                if filter_noisy and is_noisy(board, best_move):
+                    stats["noisy"] += 1
+                    continue
+
+                if max_abs_cp is not None and abs(score) > max_abs_cp:
+                    stats["abs_cp"] += 1
+                    continue
+
+                # Lichess donne l'éval du point de vue des blancs
+                if board.turn == chess.BLACK:
+                    score = -score
+
+                stats["kept"] += 1
                 X = board_to_HalfKP_idx(board)
-                if(X[0][0] == 0):
-                    print()
-                    print(X)
-                    print(score)
 
                 if return_move:
                     yield X, score, best_move
                 else:
                     yield X, score
 
-                if ((max_positions is not None) and count >= max_positions):
-                    print(f"filtered evals: {filtered_eval} ({filtered_eval / max_positions *100}%)")
-                    print(f"invalid boards: {invalid_board_count} ({invalid_board_count / max_positions *100}%)")
+                if (max_positions is not None) and stats["kept"] >= max_positions:
+                    print_filter_stats(stats)
                     return
+
+    print("Fin du fichier atteinte")
+    print_filter_stats(stats)
 
 def flush_chunk_to_buckets(chunk, n, bucket_files, rng):
     """
@@ -508,7 +584,7 @@ def buckets_to_training_data(
     inputs = np.lib.format.open_memmap(
         input_file,
         mode="w+",
-        dtype=np.int32,
+        dtype=INDEX_DTYPE,
         shape=(N, 2, 32)
     )
 
@@ -620,11 +696,15 @@ def preprocess_training_data(
         seed=seed,
     )
 
+    # Avec le filtrage, le fichier lichess peut contenir moins que N positions
+    # gardées : on garde ce qu'on a. N n'est qu'une borne supérieure.
     if count != N:
-        raise RuntimeError(
-            f"Seulement {count:,} positions extraites "
+        print(
+            f"Attention : seulement {count:,} positions extraites "
             f"alors que {N:,} étaient demandées."
         )
+    if count == 0:
+        raise RuntimeError("Aucune position extraite")
 
     # Phase 2 :
     # buckets triés -> .npy définitifs
@@ -643,13 +723,13 @@ def export_model(input_model_filename, model, output_model_filename):
             weights_only=True
         )["model_state_dict"])
     model.eval()
-    dummy_w = dummy = torch.randint(low=0, high=64*640+1, size=(1, 32), dtype=torch.int32)
-    dummy_b = dummy = torch.randint(low=0, high=64*640+1, size=(1, 32), dtype=torch.int32)
+    dummy_stm = torch.randint(low=0, high=64*640+1, size=(1, 32), dtype=torch.int32)
+    dummy_nstm = torch.randint(low=0, high=64*640+1, size=(1, 32), dtype=torch.int32)
     torch.onnx.export(
         model,
-        (dummy_w, dummy_b),
+        (dummy_stm, dummy_nstm),
         output_model_filename,
-        input_names=["input"],
+        input_names=["indices_stm", "indices_nstm"],
         output_names=["output"],
         dynamo=True,
         optimize=True,
@@ -668,16 +748,16 @@ def export_nnue_accumulator_head(input_model_filename, model, output_model_filen
 
     export_model = NnueAccumulatorHead(model)
     export_model.eval()
-    dummy_acc_w = torch.randn(1, 256, dtype=torch.float32)
-    dummy_acc_b = torch.randn(1, 256, dtype=torch.float32)
+    dummy_acc_stm = torch.randn(1, 256, dtype=torch.float32)
+    dummy_acc_nstm = torch.randn(1, 256, dtype=torch.float32)
 
     torch.onnx.export(
         export_model,
-        (dummy_acc_w, dummy_acc_b),
+        (dummy_acc_stm, dummy_acc_nstm),
         output_model_filename,
         input_names=[
-            "accumulator_white",
-            "accumulator_black",
+            "accumulator_stm",
+            "accumulator_nstm",
         ],
         output_names=["evaluation"],
         dynamo=True,
@@ -723,30 +803,32 @@ def export_feature_transformer(input_model_filename, model, output_filename):
     print(f"weights     : {weights.shape} {weights.dtype}")
     print(f"bias        : {bias.shape} {bias.dtype}")
 
-# preprocess_training_data(
-#     "nn/training-data/lichess_db_eval.jsonl.zst",
-#     "nn/training-data/idx_nnue_HalfKP_350M.npy",
-#     "nn/training-data/evals_350M.npy",
-#     350_000_000
-# )
+if __name__ == "__main__":
+    # À lancer depuis la racine du repo : python nn/nnue_src/nnue.py
+    # "preprocess" : lichess -> .npy (vue du trait, positions bruitées / mats retirées)
+    # "export"     : .pt -> onnx complet, onnx de la tête, binaire du feature transformer
+    MODE = "export"
 
-# preprocess_training_data(
-#     "nn/training-data/lichess_db_eval.jsonl.zst",
-#     "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy",
-#     "nn/training-data/evals_350M_shuffled.npy",
-#     350_000_000,
-#     tmp_dir="nn/training-data/shuffle_tmp",
-#     seed=42,
-# )
-# board = chess.Board()
-# print(board_to_HalfKP_idx(board))
+    if MODE == "preprocess":
+        preprocess_training_data(
+            "nn/training-data/lichess_db_eval.jsonl.zst",
+            "nn/training-data/idx_nnue_HalfKP_stm_v5.npy",
+            "nn/training-data/evals_stm_v5.npy",
+            400_000_000,  # borne supérieure, on garde ce que le fichier donne
+            tmp_dir="nn/training-data/shuffle_tmp",
+            seed=42,
+        )
 
-pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v3.pt")
-models = (Nnue128(), Nnue256x2_HKP())
-onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3.onnx")
-onnx_models_hd_fn = ("nn/models/nnue/onnx/nnue_768_128_32_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_hd.onnx")
-onnx_models_ft_acc_fn = (None, "nn/models/nnue/bin/ft_acc_HKP_256_3232_v3.bin")
-for i in [1]:
-    export_model(pt_models_fn[i], models[i], onnx_models_fn[i])
-    export_nnue_accumulator_head(pt_models_fn[i], models[i], onnx_models_hd_fn[i])
-    export_feature_transformer(pt_models_fn[i], models[i], onnx_models_ft_acc_fn[i])
+    elif MODE == "export":
+        pt_models_fn = ("nn/models/nnue/nnue_768_128_32.pt", "nn/models/nnue/nnue_HKP_256_3232_v5.pt")
+        models = (Nnue128(), Nnue256x2_HKP())
+        onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v5.onnx")
+        onnx_models_hd_fn = ("nn/models/nnue/onnx/nnue_768_128_32_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v5_hd.onnx")
+        onnx_models_ft_acc_fn = (None, "nn/models/nnue/bin/ft_acc_HKP_256_3232_v5.bin")
+        for i in [1]:
+            export_model(pt_models_fn[i], models[i], onnx_models_fn[i])
+            export_nnue_accumulator_head(pt_models_fn[i], models[i], onnx_models_hd_fn[i])
+            export_feature_transformer(pt_models_fn[i], models[i], onnx_models_ft_acc_fn[i])
+
+    else:
+        raise ValueError(f"Unknown MODE: {MODE}")

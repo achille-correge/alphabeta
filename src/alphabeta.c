@@ -189,11 +189,11 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
     double total_nps;
     NnueFeatureTransformer ft_val;
     NnueFeatureTransformer *ft = &ft_val;
-    if (!nnue_ft_load( "/usr/local/share/felabot/ft_acc_HKP_256_3232_v3.bin", ft ))
+    if (!nnue_ft_load( "/usr/local/share/felabot/ft_acc_HKP_256_3232_v5.bin", ft ))
         abort();
     NnueVnniHead head_val;
     NnueVnniHead *head = &head_val;
-    if (!nnue_vnni_load( "/usr/local/share/felabot/head_vnni_nnue_HKP_256_3232_v3_int16.bin", head ))
+    if (!nnue_vnni_load( "/usr/local/share/felabot/head_vnni_nnue_HKP_256_3232_v5_int16.bin", head ))
         abort();
     // Search-local cache lifetime: bind before search, detach before returning.
     NnueAccumulator root_accumulator;

@@ -17,9 +17,6 @@ from onnxruntime.quantization import (
 )
 from onnxruntime.quantization.shape_inference import quant_pre_process
 
-INPUT_NAME = "input"
-INPUT_NALE_1 = "accumulator_white"
-INPUT_NAME_2 = "accumulator_black"
 
 N_WARMUP = 100_000
 N_BENCH = 1_000_000
@@ -211,42 +208,46 @@ def remove_final_output_qdq(model_filename):
 # === Benchmarking ===
 # ====================
 
-FULL_INPUT_W = "input"
-FULL_INPUT_B = "indices_b"
-HEAD_INPUT_W = "accumulator_white"
-HEAD_INPUT_B = "accumulator_black"
+# Noms d'entrée fixés à l'export (nnue.py) : vue du trait puis vue de l'adversaire
+FULL_INPUT_STM = "indices_stm"
+FULL_INPUT_NSTM = "indices_nstm"
+HEAD_INPUT_STM = "accumulator_stm"
+HEAD_INPUT_NSTM = "accumulator_nstm"
+
+INPUTS_FILENAME = "nn/training-data/idx_nnue_HalfKP_stm_v5.npy"
+TARGETS_FILENAME = "nn/training-data/evals_stm_v5.npy"
 
 def make_full_feed(x):
     # x.shape == (2, 32)
 
-    indices_w = np.asarray(x[0], dtype=np.int32)[None, :]
-    indices_b = np.asarray(x[1], dtype=np.int32)[None, :]
+    indices_stm = np.asarray(x[0], dtype=np.int32)[None, :]
+    indices_nstm = np.asarray(x[1], dtype=np.int32)[None, :]
 
     return {
-        FULL_INPUT_W: indices_w,
-        FULL_INPUT_B: indices_b,
+        FULL_INPUT_STM: indices_stm,
+        FULL_INPUT_NSTM: indices_nstm,
     }
 
 def make_head_feed(x, ft_weights, ft_bias):
-    indices_w = np.asarray(x[0], dtype=np.int32)
-    indices_b = np.asarray(x[1], dtype=np.int32)
+    indices_stm = np.asarray(x[0], dtype=np.int32)
+    indices_nstm = np.asarray(x[1], dtype=np.int32)
 
-    acc_w = (
-        ft_weights[indices_w].sum(axis=0, dtype=np.float32)
+    acc_stm = (
+        ft_weights[indices_stm].sum(axis=0, dtype=np.float32)
         + ft_bias
     )
-    acc_b = (
-        ft_weights[indices_b].sum(axis=0, dtype=np.float32)
+    acc_nstm = (
+        ft_weights[indices_nstm].sum(axis=0, dtype=np.float32)
         + ft_bias
     )
 
     return {
-        HEAD_INPUT_W: np.ascontiguousarray(
-            acc_w[None, :],
+        HEAD_INPUT_STM: np.ascontiguousarray(
+            acc_stm[None, :],
             dtype=np.float32,
         ),
-        HEAD_INPUT_B: np.ascontiguousarray(
-            acc_b[None, :],
+        HEAD_INPUT_NSTM: np.ascontiguousarray(
+            acc_nstm[None, :],
             dtype=np.float32,
         )
     }
@@ -405,8 +406,8 @@ def quantize_models(models_idx):
         quantize_model(
             l_preprocessed[i],
             l_int16onxx[i],
-            "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy",
-            "nn/training-data/evals_350M_shuffled.npy",
+            INPUTS_FILENAME,
+            TARGETS_FILENAME,
             feed_builder = l_feed_builders[i],
             n_calibration_samples=100_000,
             calibrate_method=CalibrationMethod.MinMax
@@ -417,8 +418,8 @@ def quantize_models(models_idx):
         print(f"model {i} quantized")
 
 def benchmark(models_idx):
-    inputs_filename = "nn/training-data/idx_nnue_HalfKP_350M_shuffled.npy"
-    targets_filename = "nn/training-data/evals_350M_shuffled.npy"
+    inputs_filename = INPUTS_FILENAME
+    targets_filename = TARGETS_FILENAME
     for i in models_idx:
         fp32_session = create_session(l_fp32onxx[i], 1)
         int16_session = create_session(l_int16onxx[i], 1)
@@ -509,22 +510,24 @@ def inspect_onnx(path):
             )
 
 full_feed_builder = make_full_feed
-ft_weights, ft_bias = load_feature_transformer("nn/models/nnue/bin/ft_acc_HKP_256_3232_v3.bin")
+ft_weights, ft_bias = load_feature_transformer("nn/models/nnue/bin/ft_acc_HKP_256_3232_v5.bin")
 def head_feed_builder(x):
     return make_head_feed(x, ft_weights, ft_bias)
 
-l_fp32onxx = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_hd.onnx")
-l_preprocessed = ("nn/models/nnue/onnx/preprocessed/nnue_768_128_32.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v2_hd.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v3.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v3_hd.onnx")
-l_int16onxx = ("nn/models/nnue/onnx/nnue_768_128_32_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v2_hd_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v3_hd_int16.onnx")
-l_feed_builders = (None, full_feed_builder, head_feed_builder, full_feed_builder, head_feed_builder)
-model_names = ("nnue_768_128_32",  "nnue_HKP_256_3232_v2", "nnue_HKP_256_3232_v2_hd", "nnue_HKP_256_3232_v3", "nnue_HKP_256_3232_v3_hd")
+# Seul v5 est listé : les anciens réseaux (v2, v3) prennent [blancs, noirs] en entrée
+# et ne sont pas compatibles avec les nouvelles données (vue du trait en premier).
+l_fp32onxx = ("nn/models/nnue/onnx/nnue_HKP_256_3232_v5.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v5_hd.onnx")
+l_preprocessed = ("nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v5.onnx", "nn/models/nnue/onnx/preprocessed/nnue_HKP_256_3232_v5_hd.onnx")
+l_int16onxx = ("nn/models/nnue/onnx/nnue_HKP_256_3232_v5_int16.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v5_hd_int16.onnx")
+l_feed_builders = (full_feed_builder, head_feed_builder)
+model_names = ("nnue_HKP_256_3232_v5", "nnue_HKP_256_3232_v5_hd")
 
-models_to_use = (1,2,3,4)
+models_to_use = (0, 1)
 
 quantize_models(models_to_use)
 benchmark(models_to_use)
 
+inspect_onnx(l_fp32onxx[0])
 inspect_onnx(l_fp32onxx[1])
-inspect_onnx(l_fp32onxx[2])
+inspect_onnx(l_int16onxx[0])
 inspect_onnx(l_int16onxx[1])
-inspect_onnx(l_int16onxx[2])

@@ -2,8 +2,14 @@
 
 v2.2 objectif : avoir un nn (cnn ou nnue) plus performant que l'ancienne éval (check dès la 2.2.0, mtn on veut un nnue)
 
+v2.2.2 nnue_v5
+    - fix nnue with side to move first and not train on not quiet positions
+        => +605.05+/-105.80 SPRT vs cnn (+288-4=10) (+1162 nElo)
+        => +350+/-52 SPRT vs nnue (+287-27=26) (+462 nElo)
+
 v2.2.1 nnue
-    - evaluation via un nnue HKP 64*640>2*(>256>32>32>1)
+    - evaluation via un nnue HKP 64*640>2*(>256>)>32>32>1
+        => +144+/-30 elo SPRT
 
 v2.1.0 cnn
     => lichess blitz 1763, bullet 1811

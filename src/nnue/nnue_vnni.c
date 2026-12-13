@@ -300,10 +300,10 @@ static void prepare_input(const NnueVnniLayer *layer, const float *acc,
 }
 
 float nnue_vnni_eval(const NnueVnniHead *head,
-                     const float acc_w[256], const float acc_b[256]) {
+                     const float acc_stm[256], const float acc_nstm[256]) {
     /* Returning NaN here poisoned alpha/beta comparisons in callers which
      * ignored a failed load. A missing model must stop evaluation explicitly. */
-    if (!head || head->num_layers != 3 || !acc_w || !acc_b) {
+    if (!head || head->num_layers != 3 || !acc_stm || !acc_nstm) {
         fprintf(stderr, "[NNUE] fatal: evaluation without a loaded int16 head; "
                         "check nnue_vnni_load() and the binary filename\n");
         abort();
@@ -324,8 +324,8 @@ float nnue_vnni_eval(const NnueVnniHead *head,
     const NnueVnniLayer *hl3 = &head->layers[1];
     const NnueVnniLayer *fc = &head->layers[2];
     uint16_t input[512], hidden1[32], hidden2[32];
-    prepare_input(hl2, acc_w, input);
-    prepare_input(hl2, acc_b, input + 256);
+    prepare_input(hl2, acc_stm, input);
+    prepare_input(hl2, acc_nstm, input + 256);
     forward_relu_layer(hl2, input, hidden1);
     forward_relu_layer(hl3, hidden1, hidden2);
     float score = forward_final_layer(fc, hidden2);

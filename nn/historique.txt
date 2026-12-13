@@ -427,7 +427,9 @@ epoch 19 | train=0.018452 | val=0.018702 | mae=400.445239 | err=28.170% | berr=1
 epoch 20 | train=0.018348 | val=0.018474 | mae=399.685212 | err=28.033% | berr=15.467% | lr=1.00e-03
 
 v4 (params: batch 8192, epoch 30M, lr 8e-3)
+Not done
 
+Resultats avec v3
 --------------------------------------------------
 Results of cnn vs optic (8+0.1, NULL, NULL, gm2001.bin):
 Elo: 127.43 +/- 27.77, nElo: 139.95 +/- 27.85
@@ -445,3 +447,155 @@ Games: 448, Wins: 313, Losses: 87, Draws: 48, Points: 337.0 (75.22 %)
 Ptnml(0-2): [9, 11, 60, 33, 111], WL/DD Ratio: 29.00
 LLR: 2.95 (100.2%) (-2.94, 2.94) [0.00, 5.00]
 --------------------------------------------------
+
+
+v5 (side to move first, only quiet positions in training dataset, cosine lr, batch 8192, epoch 30M, 120 epochs)
+epoch  0 | train=0.014444 | val=0.012191 | mae=256.649598 | err=30.620% | berr=12.083% | lr=4.00e-03
+epoch  1 | train=0.011635 | val=0.011254 | mae=248.764971 | err=29.068% | berr=11.045% | lr=4.00e-03
+epoch  2 | train=0.010968 | val=0.010636 | mae=242.328137 | err=28.589% | berr=10.765% | lr=4.00e-03
+epoch  3 | train=0.010344 | val=0.010377 | mae=240.724763 | err=28.907% | berr=10.526% | lr=3.99e-03
+epoch  4 | train=0.009939 | val=0.009846 | mae=235.659998 | err=27.967% | berr=9.887% | lr=3.99e-03
+epoch  5 | train=0.009644 | val=0.009562 | mae=231.975149 | err=27.762% | berr=9.728% | lr=3.98e-03
+epoch  6 | train=0.009407 | val=0.009351 | mae=229.206195 | err=27.370% | berr=9.204% | lr=3.98e-03
+epoch  7 | train=0.009219 | val=0.009135 | mae=226.155003 | err=27.190% | berr=9.183% | lr=3.97e-03
+epoch  8 | train=0.008987 | val=0.009001 | mae=223.807924 | err=26.972% | berr=8.867% | lr=3.96e-03
+epoch  9 | train=0.008852 | val=0.008891 | mae=222.573377 | err=26.830% | berr=8.947% | lr=3.94e-03
+epoch 10 | train=0.008714 | val=0.008734 | mae=219.768047 | err=26.639% | berr=8.823% | lr=3.93e-03
+epoch 11 | train=0.008589 | val=0.008651 | mae=219.551511 | err=26.702% | berr=8.634% | lr=3.92e-03
+epoch 12 | train=0.008484 | val=0.008536 | mae=217.791858 | err=26.501% | berr=8.537% | lr=3.90e-03
+epoch 13 | train=0.008389 | val=0.008541 | mae=218.512065 | err=26.756% | berr=8.605% | lr=3.89e-03
+epoch 14 | train=0.008305 | val=0.008475 | mae=216.681631 | err=26.732% | berr=8.421% | lr=3.87e-03
+epoch 15 | train=0.008226 | val=0.008314 | mae=216.350518 | err=26.274% | berr=8.224% | lr=3.85e-03
+epoch 16 | train=0.008123 | val=0.008286 | mae=215.504853 | err=26.347% | berr=8.365% | lr=3.83e-03
+epoch 17 | train=0.008059 | val=0.008207 | mae=215.184344 | err=26.162% | berr=8.145% | lr=3.81e-03
+epoch 18 | train=0.008001 | val=0.008186 | mae=214.357269 | err=26.244% | berr=8.140% | lr=3.78e-03
+epoch 19 | train=0.007938 | val=0.008108 | mae=213.594957 | err=26.112% | berr=8.076% | lr=3.76e-03
+epoch 20 | train=0.007881 | val=0.008071 | mae=212.784069 | err=26.024% | berr=8.011% | lr=3.73e-03
+epoch 21 | train=0.007829 | val=0.008043 | mae=211.990905 | err=26.064% | berr=7.998% | lr=3.71e-03
+epoch 22 | train=0.007782 | val=0.008023 | mae=210.975193 | err=26.083% | berr=7.895% | lr=3.68e-03
+epoch 23 | train=0.007734 | val=0.007961 | mae=210.456974 | err=25.929% | berr=7.880% | lr=3.65e-03
+epoch 23 | train=0.007734 | val=0.007961 | mae=210.456974 | err=25.929% | berr=7.880% | lr=3.65e-03
+epoch 24 | train=0.007667 | val=0.007924 | mae=210.398751 | err=25.882% | berr=7.872% | lr=3.62e-03
+epoch 25 | train=0.007625 | val=0.007892 | mae=209.229637 | err=25.934% | berr=7.818% | lr=3.59e-03
+epoch 26 | train=0.007588 | val=0.007864 | mae=210.026244 | err=25.941% | berr=7.824% | lr=3.56e-03
+epoch 27 | train=0.007543 | val=0.007842 | mae=209.348910 | err=25.818% | berr=7.774% | lr=3.52e-03
+epoch 28 | train=0.007504 | val=0.007805 | mae=209.340668 | err=25.871% | berr=7.722% | lr=3.49e-03
+epoch 29 | train=0.007470 | val=0.007787 | mae=208.912010 | err=25.708% | berr=7.790% | lr=3.45e-03
+epoch 30 | train=0.007440 | val=0.007788 | mae=209.491146 | err=26.053% | berr=7.777% | lr=3.42e-03
+epoch 31 | train=0.007403 | val=0.007740 | mae=208.476541 | err=25.694% | berr=7.667% | lr=3.38e-03
+epoch 32 | train=0.007355 | val=0.007805 | mae=208.207975 | err=25.886% | berr=7.573% | lr=3.34e-03
+epoch 33 | train=0.007323 | val=0.007700 | mae=208.189657 | err=25.764% | berr=7.624% | lr=3.30e-03
+epoch 34 | train=0.007294 | val=0.007678 | mae=208.042505 | err=25.634% | berr=7.610% | lr=3.26e-03
+epoch 35 | train=0.007263 | val=0.007689 | mae=207.520298 | err=25.677% | berr=7.600% | lr=3.22e-03
+epoch 36 | train=0.007231 | val=0.007643 | mae=207.419947 | err=25.684% | berr=7.540% | lr=3.18e-03
+epoch 37 | train=0.007208 | val=0.007639 | mae=207.162387 | err=25.645% | berr=7.461% | lr=3.13e-03
+epoch 38 | train=0.007182 | val=0.007616 | mae=206.823567 | err=25.614% | berr=7.484% | lr=3.09e-03
+epoch 39 | train=0.007156 | val=0.007596 | mae=206.652056 | err=25.651% | berr=7.475% | lr=3.05e-03
+epoch 40 | train=0.007117 | val=0.007574 | mae=206.920718 | err=25.614% | berr=7.472% | lr=3.00e-03
+epoch 41 | train=0.007089 | val=0.007572 | mae=206.045539 | err=25.542% | berr=7.464% | lr=2.96e-03
+epoch 42 | train=0.007069 | val=0.007564 | mae=206.030435 | err=25.556% | berr=7.499% | lr=2.91e-03
+epoch 43 | train=0.007039 | val=0.007540 | mae=206.296489 | err=25.577% | berr=7.431% | lr=2.86e-03
+epoch 44 | train=0.007014 | val=0.007539 | mae=205.730391 | err=25.540% | berr=7.485% | lr=2.82e-03
+epoch 45 | train=0.006997 | val=0.007520 | mae=205.731032 | err=25.522% | berr=7.391% | lr=2.77e-03
+epoch 46 | train=0.006975 | val=0.007511 | mae=205.251772 | err=25.484% | berr=7.426% | lr=2.72e-03
+epoch 47 | train=0.006953 | val=0.007501 | mae=205.834025 | err=25.552% | berr=7.396% | lr=2.67e-03
+epoch 48 | train=0.006919 | val=0.007543 | mae=205.200443 | err=25.672% | berr=7.406% | lr=2.62e-03
+epoch 49 | train=0.006897 | val=0.007496 | mae=206.308449 | err=25.759% | berr=7.410% | lr=2.57e-03
+epoch 50 | train=0.006880 | val=0.007468 | mae=205.047203 | err=25.596% | berr=7.366% | lr=2.52e-03
+epoch 51 | train=0.006854 | val=0.007479 | mae=204.952189 | err=25.617% | berr=7.451% | lr=2.47e-03
+epoch 52 | train=0.006830 | val=0.007438 | mae=204.726554 | err=25.425% | berr=7.339% | lr=2.42e-03
+epoch 53 | train=0.006816 | val=0.007437 | mae=204.966055 | err=25.453% | berr=7.352% | lr=2.37e-03
+epoch 54 | train=0.006799 | val=0.007431 | mae=204.704554 | err=25.529% | berr=7.316% | lr=2.32e-03
+epoch 55 | train=0.006778 | val=0.007415 | mae=204.722983 | err=25.583% | berr=7.278% | lr=2.27e-03
+epoch 56 | train=0.006747 | val=0.007421 | mae=204.071370 | err=25.525% | berr=7.327% | lr=2.21e-03
+epoch 57 | train=0.006729 | val=0.007405 | mae=203.973584 | err=25.401% | berr=7.297% | lr=2.16e-03
+epoch 58 | train=0.006714 | val=0.007398 | mae=204.687451 | err=25.560% | berr=7.316% | lr=2.11e-03
+epoch 59 | train=0.006690 | val=0.007392 | mae=203.672268 | err=25.456% | berr=7.286% | lr=2.06e-03
+epoch 60 | train=0.006670 | val=0.007393 | mae=203.490659 | err=25.443% | berr=7.246% | lr=2.01e-03
+epoch 61 | train=0.006657 | val=0.007366 | mae=203.474005 | err=25.351% | berr=7.206% | lr=1.95e-03
+epoch 62 | train=0.006645 | val=0.007352 | mae=203.624315 | err=25.344% | berr=7.188% | lr=1.90e-03
+epoch 63 | train=0.006624 | val=0.007357 | mae=203.363121 | err=25.438% | berr=7.234% | lr=1.85e-03
+epoch 64 | train=0.006597 | val=0.007374 | mae=204.177732 | err=25.608% | berr=7.259% | lr=1.80e-03
+epoch 65 | train=0.006582 | val=0.007340 | mae=203.059462 | err=25.335% | berr=7.187% | lr=1.74e-03
+epoch 66 | train=0.006568 | val=0.007330 | mae=203.393744 | err=25.374% | berr=7.206% | lr=1.69e-03
+epoch 67 | train=0.006547 | val=0.007344 | mae=202.698123 | err=25.306% | berr=7.237% | lr=1.64e-03
+epoch 68 | train=0.006528 | val=0.007319 | mae=202.902371 | err=25.293% | berr=7.158% | lr=1.59e-03
+epoch 69 | train=0.006517 | val=0.007311 | mae=202.565034 | err=25.309% | berr=7.181% | lr=1.54e-03
+epoch 70 | train=0.006506 | val=0.007304 | mae=202.353321 | err=25.291% | berr=7.189% | lr=1.49e-03
+epoch 71 | train=0.006485 | val=0.007323 | mae=203.077220 | err=25.345% | berr=7.231% | lr=1.44e-03
+epoch 72 | train=0.006464 | val=0.007305 | mae=202.335483 | err=25.299% | berr=7.196% | lr=1.39e-03
+epoch 73 | train=0.006450 | val=0.007307 | mae=202.552149 | err=25.246% | berr=7.198% | lr=1.34e-03
+epoch 74 | train=0.006437 | val=0.007292 | mae=202.358750 | err=25.327% | berr=7.128% | lr=1.29e-03
+epoch 75 | train=0.006418 | val=0.007288 | mae=202.316384 | err=25.265% | berr=7.187% | lr=1.24e-03
+epoch 76 | train=0.006401 | val=0.007283 | mae=202.383844 | err=25.304% | berr=7.145% | lr=1.19e-03
+epoch 77 | train=0.006391 | val=0.007288 | mae=202.169421 | err=25.226% | berr=7.144% | lr=1.15e-03
+epoch 78 | train=0.006386 | val=0.007271 | mae=202.246573 | err=25.253% | berr=7.138% | lr=1.10e-03
+epoch 79 | train=0.006364 | val=0.007274 | mae=202.070857 | err=25.244% | berr=7.170% | lr=1.05e-03
+epoch 80 | train=0.006346 | val=0.007279 | mae=202.322781 | err=25.263% | berr=7.157% | lr=1.01e-03
+epoch 81 | train=0.006334 | val=0.007267 | mae=202.447541 | err=25.416% | berr=7.139% | lr=9.63e-04
+epoch 82 | train=0.006323 | val=0.007260 | mae=201.882436 | err=25.212% | berr=7.135% | lr=9.18e-04
+epoch 83 | train=0.006307 | val=0.007260 | mae=202.269466 | err=25.349% | berr=7.137% | lr=8.75e-04
+epoch 84 | train=0.006292 | val=0.007257 | mae=201.793379 | err=25.230% | berr=7.138% | lr=8.32e-04
+epoch 85 | train=0.006285 | val=0.007255 | mae=201.564240 | err=25.225% | berr=7.111% | lr=7.91e-04
+epoch 86 | train=0.006280 | val=0.007242 | mae=201.786505 | err=25.231% | berr=7.101% | lr=7.50e-04
+epoch 87 | train=0.006262 | val=0.007242 | mae=201.957710 | err=25.241% | berr=7.113% | lr=7.09e-04
+epoch 88 | train=0.006245 | val=0.007237 | mae=201.527528 | err=25.193% | berr=7.081% | lr=6.70e-04
+epoch 89 | train=0.006235 | val=0.007239 | mae=201.769001 | err=25.281% | berr=7.101% | lr=6.32e-04
+epoch 90 | train=0.006228 | val=0.007231 | mae=201.772986 | err=25.216% | berr=7.107% | lr=5.94e-04
+epoch 91 | train=0.006214 | val=0.007232 | mae=201.756755 | err=25.258% | berr=7.092% | lr=5.58e-04
+epoch 92 | train=0.006200 | val=0.007229 | mae=201.438727 | err=25.193% | berr=7.090% | lr=5.22e-04
+epoch 93 | train=0.006197 | val=0.007227 | mae=201.583667 | err=25.202% | berr=7.101% | lr=4.88e-04
+epoch 94 | train=0.006194 | val=0.007218 | mae=201.400639 | err=25.176% | berr=7.049% | lr=4.55e-04
+
+
+=== nnue_HKP_256_3232_v5 int16 ===
+mean : 34.574 us
+min  : 32.130 us
+p50  : 33.763 us
+p95  : 37.731 us
+p99  : 53.430 us
+max  : 293.949 us
+
+=== nnue_HKP_256_3232_v5 fp32 ===
+mean : 26.124 us
+min  : 23.103 us
+p50  : 24.616 us
+p95  : 35.376 us
+p99  : 46.867 us
+max  : 927.541 us
+
+=== nnue_HKP_256_3232_v5 QUAL BENCHMARK ===
+MAE 16v32:   0.233534
+LOSS 16v32:  0.000000
+FP32 MAE:   195.560 cp
+INT16 MAE:   195.571 cp
+FP32 LOSS:  0.006070
+INT16 LOSS:  0.006071
+Delta MAE:  +0.011 cp
+Delta LOSS: +0.000000
+
+=== nnue_HKP_256_3232_v5_hd int16 ===
+mean : 21.076 us
+min  : 19.176 us
+p50  : 19.998 us
+p95  : 28.453 us
+p99  : 38.773 us
+max  : 766.912 us
+
+=== nnue_HKP_256_3232_v5_hd fp32 ===
+mean : 11.217 us
+min  : 10.370 us
+p50  : 11.060 us
+p95  : 11.522 us
+p99  : 15.820 us
+max  : 351.647 us
+
+=== nnue_HKP_256_3232_v5_hd QUAL BENCHMARK ===
+MAE 16v32:   0.233534
+LOSS 16v32:  0.000000
+FP32 MAE:   195.560 cp
+INT16 MAE:   195.571 cp
+FP32 LOSS:  0.006070
+INT16 LOSS:  0.006071
+Delta MAE:  +0.011 cp
+Delta LOSS: +0.000000

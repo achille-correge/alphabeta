@@ -240,9 +240,14 @@ BoardState *nnue_move_piece(const NnueFeatureTransformer *ft,
     return move_piece(board_s, move);
 }
 
+// Returns the evaluation from the side to move's point of view.
+// The head expects the side to move's accumulator first, then the opponent's.
+// Accumulators stay indexed by colour (values[WHITE], values[BLACK]).
 Score nnue_eval(NnueVnniHead *head, NnueFeatureTransformer *ft, PositionList *board_history)
 {
     BoardState *board_s = board_history->board_s;
+    const Color stm = board_s->player;
+    const Color nstm = stm ^ 1;
     NnueAccumulator *cache = board_s->nnue_accumulator;
     if (cache)
         nnue_accumulator_ensure(ft, board_s);
@@ -257,7 +262,7 @@ Score nnue_eval(NnueVnniHead *head, NnueFeatureTransformer *ft, PositionList *bo
         local.refresh = 0;
         ensure_perspective(ft, &local, WHITE);
         ensure_perspective(ft, &local, BLACK);
-        return (Score)nnue_vnni_eval(head, local.values[WHITE], local.values[BLACK]);
+        return (Score)nnue_vnni_eval(head, local.values[stm], local.values[nstm]);
     }
-    return (Score)nnue_vnni_eval(head, cache->values[WHITE], cache->values[BLACK]);
+    return (Score)nnue_vnni_eval(head, cache->values[stm], cache->values[nstm]);
 }

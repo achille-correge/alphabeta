@@ -436,8 +436,8 @@ def export_vnni_head(
 if __name__ == "__main__":
     export_vnni_head(
         "nn/models/nnue/onnx/"
-        "nnue_HKP_256_3232_v3_hd_int16.onnx",
+        "nnue_HKP_256_3232_v5_hd_int16.onnx",
     
         "nn/models/nnue/bin/"
-        "head_vnni_nnue_HKP_256_3232_v3_int16.bin",
+        "head_vnni_nnue_HKP_256_3232_v5_int16.bin",
     )
