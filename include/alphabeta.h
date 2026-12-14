@@ -5,7 +5,7 @@
 #include "types.h"
 #include "eval.h"
 #include "nnue/nnue_ft.h"
-#include "nnue/nnue_vnni.h"
+#include "nnue/nnue_eval.h"
 
 typedef struct {
     int max_depth;
@@ -20,8 +20,16 @@ typedef struct {
     bool search_interrupted;
     Move killer_moves[2][MAX_SEARCH_PLY];
     NnueFeatureTransformer *ft;
-    NnueVnniHead *head;
+    NnueHead *head;
 } SearchContext;
+
+typedef struct {
+    uint64_t nodes;      // alpha-beta + quiescence nodes, summed over all iterations
+    double load_seconds; // wall time spent loading the NNUE files
+} SearchStats;
+
+// Statistics of the most recent iterative_deepening() call.
+SearchStats iterative_deepening_last_stats(void);
 
 Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color color, int max_depth, double max_time);
 

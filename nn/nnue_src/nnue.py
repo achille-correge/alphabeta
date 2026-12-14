@@ -803,6 +803,42 @@ def export_feature_transformer(input_model_filename, model, output_filename):
     print(f"weights     : {weights.shape} {weights.dtype}")
     print(f"bias        : {bias.shape} {bias.dtype}")
 
+HEAD_FP32_MAGIC = b"NNUEHF01"
+
+def export_head_fp32(input_model_filename, model, output_filename):
+    """
+    Tête FP32 (hl2, hl3, fc) pour le moteur C (src/nnue/nnue_head_f32.c).
+
+    Format little-endian :
+      magic "NNUEHF01"
+      uint32 dims[4] = 512, 32, 32, 1
+      pour chaque couche : poids float32 transposés [in][out], puis biais float32 [out]
+
+    Transposés pour que le moteur ajoute une ligne de 32 poids par entrée non nulle.
+    """
+    checkpoint = torch.load(
+        input_model_filename,
+        map_location="cpu",
+        weights_only=True,
+    )
+    model.load_state_dict(checkpoint["model_state_dict"])
+    model.eval()
+
+    layers = (model.hl2, model.hl3, model.fc)
+    dims = (layers[0].in_features,) + tuple(l.out_features for l in layers)
+    assert dims == (512, 32, 32, 1), dims
+
+    with open(output_filename, "wb") as f:
+        f.write(HEAD_FP32_MAGIC)
+        f.write(struct.pack("<4I", *dims))
+        for layer in layers:
+            w = layer.weight.detach().cpu().numpy().astype("<f4")   # (out, in)
+            b = layer.bias.detach().cpu().numpy().astype("<f4")
+            f.write(np.ascontiguousarray(w.T).tobytes(order="C"))   # (in, out)
+            f.write(b.tobytes(order="C"))
+
+    print(f"Exported FP32 head to {output_filename}, dims {dims}")
+
 if __name__ == "__main__":
     # À lancer depuis la racine du repo : python nn/nnue_src/nnue.py
     # "preprocess" : lichess -> .npy (vue du trait, positions bruitées / mats retirées)
@@ -825,10 +861,12 @@ if __name__ == "__main__":
         onnx_models_fn = ("nn/models/nnue/onnx/nnue_768_128_32.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v5.onnx")
         onnx_models_hd_fn = ("nn/models/nnue/onnx/nnue_768_128_32_hd.onnx", "nn/models/nnue/onnx/nnue_HKP_256_3232_v5_hd.onnx")
         onnx_models_ft_acc_fn = (None, "nn/models/nnue/bin/ft_acc_HKP_256_3232_v5.bin")
+        head_fp32_fn = (None, "nn/models/nnue/bin/head_f32_HKP_256_3232_v5.bin")
         for i in [1]:
             export_model(pt_models_fn[i], models[i], onnx_models_fn[i])
             export_nnue_accumulator_head(pt_models_fn[i], models[i], onnx_models_hd_fn[i])
             export_feature_transformer(pt_models_fn[i], models[i], onnx_models_ft_acc_fn[i])
+            export_head_fp32(pt_models_fn[i], models[i], head_fp32_fn[i])
 
     else:
         raise ValueError(f"Unknown MODE: {MODE}")

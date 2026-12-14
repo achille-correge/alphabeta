@@ -4,6 +4,8 @@
 #include "chess_logic.h"
 #include "debug_functions.h"
 #include <string.h>
+#include <time.h>
+#include "transposition_tables.h"
 
 void print_answer(Move best_move)
 {
@@ -185,6 +187,60 @@ void parse_go(char *token, TranspoTable *tt, PositionList *board_history)
     print_board_debug(move_piece(board_history->board_s, best_move));
 }
 
+static const char *bench_fens[] = {
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+    "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+    "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+    "4rrk1/pp1n3p/3q2pQ/2p1pb2/2PP4/2P3N1/P2B2PP/4RRK1 b - - 7 19",
+    "r1bq1rk1/ppp2ppp/2n2n2/3pp3/1bPP4/2N1PN2/PP3PPP/R1BQKB1R w KQ - 0 6",
+};
+
+static double bench_wall_seconds(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
+// Fixed-depth search over a fixed set of positions, with a fresh TT per
+// position so runs are reproducible. Prints nodes and NPS on stdout.
+static void run_bench(int depth)
+{
+    const int n = sizeof(bench_fens) / sizeof(bench_fens[0]);
+    uint64_t total_nodes = 0;
+    double total_search = 0, total_load = 0;
+    for (int i = 0; i < n; i++)
+    {
+        char fen[128];
+        snprintf(fen, sizeof(fen), "%s", bench_fens[i]);
+        BoardState *board_s = FEN_to_board(fen);
+        PositionList *board_history = save_position(board_s, empty_list());
+        free(board_s);
+        TranspoTable tt;
+        initialize_transposition_table(&tt, 1 << 20);
+        double start = bench_wall_seconds();
+        Move move = iterative_deepening(&tt, board_history, board_history->board_s->player, depth, 3600);
+        double elapsed = bench_wall_seconds() - start;
+        SearchStats stats = iterative_deepening_last_stats();
+        double search = elapsed - stats.load_seconds;
+        printf("bench %d/%d: nodes %llu, search %.3f s, net load %.1f ms, move %c%c%c%c\n",
+               i + 1, n, (unsigned long long)stats.nodes, search, stats.load_seconds * 1000,
+               move.init_co.y + 'a', move.init_co.x + '1', move.dest_co.y + 'a', move.dest_co.x + '1');
+        total_nodes += stats.nodes;
+        total_search += search;
+        total_load += stats.load_seconds;
+        free_transposition_table(&tt);
+        free_position_list(board_history);
+    }
+    printf("bench total: depth %d, nodes %llu, search %.3f s, nps %.0f, net load %.1f ms per search\n",
+           depth, (unsigned long long)total_nodes, total_search, total_nodes / total_search,
+           total_load * 1000 / n);
+    fflush(stdout);
+}
+
 void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_history)
 {
     if (strlen(command) == 0)
@@ -195,7 +251,7 @@ void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_his
     char *token = strtok(command, " ");
     if (strcmp(token, "uci\n") == 0)
     {
-        printf("id name felabot 2.1.7-opti\n");
+        printf("id name felabot 2.2.2-nnue\n");
         fflush(stdout);
         printf("id author Achille Correge\n");
         fflush(stdout);
@@ -221,6 +277,11 @@ void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_his
     {
         print_board_debug(board_history->board_s);
         parse_go(token, tt, board_history);
+    }
+    else if (strncmp(token, "bench", 5) == 0)
+    {
+        token = strtok(NULL, " ");
+        run_bench(token != NULL ? parse_depth(token) : 7);
     }
     else if (strcmp(token, "quit\n") == 0)
     {

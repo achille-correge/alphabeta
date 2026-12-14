@@ -41,7 +41,7 @@ Score negamax_score(PositionList *board_history)
 }
 
 // The NNUE already scores from the side to move's point of view: no sign flip.
-Score nnue_negamax_score(NnueVnniHead *head, NnueFeatureTransformer *ft, PositionList *board_history)
+Score nnue_negamax_score(NnueHead *head, NnueFeatureTransformer *ft, PositionList *board_history)
 {
     return nnue_eval(head, ft, board_history);
 }

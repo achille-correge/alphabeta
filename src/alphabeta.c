@@ -34,6 +34,20 @@ typedef struct
 // return the score of the best move
 
 
+static SearchStats last_search_stats;
+
+SearchStats iterative_deepening_last_stats(void)
+{
+    return last_search_stats;
+}
+
+static double wall_seconds(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
 MoveScore alphabeta(SearchContext *ctx, int alpha, int beta, int depth, PositionList *board_history, Move tested_move, Move prio_move)
 {
     ctx->nodes++;
@@ -187,14 +201,17 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
     // double nps;
     double total_nodes;
     double total_nps;
+    last_search_stats = (SearchStats){0};
+    double load_start = wall_seconds();
     NnueFeatureTransformer ft_val;
     NnueFeatureTransformer *ft = &ft_val;
-    if (!nnue_ft_load( "/usr/local/share/felabot/ft_acc_HKP_256_3232_v5.bin", ft ))
+    if (!nnue_ft_load(NNUE_FT_FILE, ft))
         abort();
-    NnueVnniHead head_val;
-    NnueVnniHead *head = &head_val;
-    if (!nnue_vnni_load( "/usr/local/share/felabot/head_vnni_nnue_HKP_256_3232_v5_int16.bin", head ))
+    NnueHead head_val;
+    NnueHead *head = &head_val;
+    if (!nnue_head_load(NNUE_HEAD_FILE, head))
         abort();
+    last_search_stats.load_seconds = wall_seconds() - load_start;
     // Search-local cache lifetime: bind before search, detach before returning.
     NnueAccumulator root_accumulator;
     nnue_accumulator_bind_root(board_history->board_s, &root_accumulator);
@@ -222,6 +239,7 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
         cpu_time_used = ((double)(end_iter - start_iter)) / CLOCKS_PER_SEC;
         // nps = nodes / cpu_time_used;
         total_nodes = ctx.nodes + ctx.quiesce_nodes;
+        last_search_stats.nodes += (uint64_t)ctx.nodes + (uint64_t)ctx.quiesce_nodes;
         total_nps = total_nodes / cpu_time_used;
         if (!is_empty_move(new_move_score.move))
         {
@@ -253,7 +271,7 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
         }
     }
     board_history->board_s->nnue_accumulator = NULL;
-    nnue_vnni_free(head);
+    nnue_head_free(head);
     nnue_ft_free(ft);
     return move;
 }
