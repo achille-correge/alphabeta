@@ -2,6 +2,14 @@
 
 v2.2 objectif : avoir un nn (cnn ou nnue) plus performant que l'ancienne éval (check dès la 2.2.0, mtn on veut un nnue)
 
+v2.2.3 nnue_v6
+    - fix nnue quantization and use to optimize speed
+        => from ~300k to ~2Mnps
+    - uci options handling:
+        - transpo table size
+        - move overhead
+        - prepare threads
+
 v2.2.2 nnue_v5
     - fix nnue with side to move first and not train on not quiet positions
         => +605.05+/-105.80 SPRT vs cnn (+288-4=10) (+1162 nElo)
