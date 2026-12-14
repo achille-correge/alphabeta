@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <string.h>
 
 #include "types.h"
 #include "transposition_tables.h"
@@ -40,7 +41,21 @@ uint64_t get_zobrist_hash(BoardState *board_s)
 void initialize_transposition_table(TranspoTable *table, size_t size)
 {
     table->size = size;
-    table->entries = (TranspoTableEntry *)calloc(size, sizeof(TranspoTableEntry));
+    table->entries = (TranspoTableEntry *)malloc(size * sizeof(TranspoTableEntry));
+    memset(table->entries, 0, size * sizeof(TranspoTableEntry));
+}
+
+void clear_tt(TranspoTable *table)
+{
+    memset(table->entries, 0, table->size * sizeof(TranspoTableEntry));
+}
+
+void resize_tt(TranspoTable *table, size_t new_size)
+{
+    if (new_size == table->size && table->entries) return;
+
+    free(table->entries);
+    initialize_transposition_table(table, new_size);
 }
 
 void free_transposition_table(TranspoTable *table)

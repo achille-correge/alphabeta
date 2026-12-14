@@ -111,4 +111,16 @@ typedef struct
     TranspoTableEntry *entries;
 } TranspoTable;
 
+typedef struct {
+    int hash_mb;            // mio
+    int threads;
+    int move_overhead;      // ms
+} EngineOptions;
+
+static const EngineOptions DEFAULT_OPTIONS = {
+    .hash_mb       = 384,   // mio
+    .threads       = 1,
+    .move_overhead = 5,    // ms
+};
+
 #endif

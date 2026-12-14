@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 #include "transposition_tables.h"
+#include "timeman.h"
 
 void print_answer(Move best_move)
 {
@@ -117,25 +118,7 @@ int parse_depth(char *token)
     return atoi(token);
 }
 
-float time_for_move(float time_left, float increment, int moves_to_go)
-{
-    if (time_left == -1)
-    {
-        return 3600; // 1 hour
-    }
-    float time = time_left / moves_to_go;
-    if (increment > 0)
-    {
-        time += increment;
-    }
-    if (time < 0.01)
-        time = 0.005;
-    else
-        time = time - 0.005;
-    return time;
-}
-
-void parse_go(char *token, TranspoTable *tt, PositionList *board_history)
+void parse_go(char *token, TranspoTable *tt, PositionList *board_history, EngineOptions *engine_options)
 {
     int depth = 50;
     double wtime = 0, btime = 0;
@@ -179,12 +162,77 @@ void parse_go(char *token, TranspoTable *tt, PositionList *board_history)
     }
     double time_left = board_history->board_s->player == WHITE ? wtime : btime;
     double increment = board_history->board_s->player == WHITE ? winc : binc;
-    int moves_to_go = 40; // default value
-    double time = time_for_move(time_left, increment, moves_to_go);
+    double time = time_for_move(time_left, increment, engine_options);
     Color color = board_history->board_s->player;
     Move best_move = iterative_deepening(tt, board_history, color, depth, time);
     print_answer(best_move);
     print_board_debug(move_piece(board_history->board_s, best_move));
+}
+
+void set_hash_length(size_t mb, TranspoTable *tt, EngineOptions *engine_options)
+{
+    engine_options->hash_mb = mb;
+    resize_tt(tt, mb*1024*1024/sizeof(TranspoTableEntry));
+}
+
+void set_threads(int threads, EngineOptions *engine_options)
+{
+    fprintf(stderr, "Only one thread for now");
+}
+
+void parse_setoption(char *token, TranspoTable *tt, EngineOptions *engine_options)
+{
+    token = strtok(NULL, " ");
+    if (strcmp(token, "name") == 0)
+    {
+        token = strtok(NULL, " ");
+        if (strcmp(token, "Hash") == 0)
+        {
+            token = strtok(NULL, " ");
+            if (strcmp(token, "value") == 0)
+            {
+                token = strtok(NULL, " ");
+                size_t mb = atof(token);
+                set_hash_length(mb, tt, engine_options);
+                return;
+            }
+        }
+        else if (strcmp(token, "Threads") == 0)
+        {
+            token = strtok(NULL, " ");
+            if (strcmp(token, "value") == 0)
+            {
+                token = strtok(NULL, " ");
+                int threads = atof(token);
+                set_threads(threads, engine_options);
+                return;
+            }
+        }
+        else if (strcmp(token, "Move") == 0)
+        {
+            token = strtok(NULL, " ");
+            if (strcmp(token, "Overhead") == 0)
+            {
+                token = strtok(NULL, " ");
+                if (strcmp(token, "value") == 0)
+                {
+                    token = strtok(NULL, " ");
+                    engine_options->move_overhead = atof(token);
+                    return;
+                }
+            }
+        }
+        else if (strcmp(token, "Clear") == 0)
+        {
+            token = strtok(NULL, " ");
+            if (strcmp(token, "Hash\n") == 0)
+            {
+                clear_tt(tt);
+                return;
+            }
+        }
+    }
+    fprintf(stderr, "Error: unknown command\n");
 }
 
 static const char *bench_fens[] = {
@@ -241,7 +289,25 @@ static void run_bench(int depth)
     fflush(stdout);
 }
 
-void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_history)
+void answer_uci_init()
+{
+        printf("id name felabot 2.2.2-nnue\n");
+        fflush(stdout);
+        printf("id author Achille Correge\n");
+        fflush(stdout);
+        printf("option name Hash type spin default 384 min 1 max 65536\n"); // en Mio   // size_t entries = (size_t)mb * 1024 * 1024 / sizeof(TranspoTableEntry);
+        fflush(stdout);
+        printf("option name Threads type spin default 1 min 1 max 1\n");
+        fflush(stdout);
+        printf("option name Move Overhead type spin default 5 min 0 max 5000\n");   // en ms
+        fflush(stdout);
+        printf("option name Clear Hash type button\n");
+        fflush(stdout);
+        printf("uciok\n");
+        fflush(stdout);
+}
+
+void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_history, EngineOptions *engine_options)
 {
     if (strlen(command) == 0)
     {
@@ -251,12 +317,11 @@ void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_his
     char *token = strtok(command, " ");
     if (strcmp(token, "uci\n") == 0)
     {
-        printf("id name felabot 2.2.2-nnue\n");
-        fflush(stdout);
-        printf("id author Achille Correge\n");
-        fflush(stdout);
-        printf("uciok\n");
-        fflush(stdout);
+        answer_uci_init();
+    }
+    else if (strncmp(token, "setoption", 9) == 0)
+    {
+        parse_setoption(token, tt, engine_options);
     }
     else if (strcmp(token, "isready\n") == 0)
     {
@@ -276,7 +341,7 @@ void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_his
     else if (strncmp(token, "go", 2) == 0)
     {
         print_board_debug(board_history->board_s);
-        parse_go(token, tt, board_history);
+        parse_go(token, tt, board_history, engine_options);
     }
     else if (strncmp(token, "bench", 5) == 0)
     {

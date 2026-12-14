@@ -3,6 +3,6 @@
 
 #include "types.h"
 
-void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_history);
+void handle_uci_command(char *command, TranspoTable *tt, PositionList *board_history, EngineOptions *engine_options);
 
 #endif

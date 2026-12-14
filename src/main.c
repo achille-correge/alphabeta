@@ -11,7 +11,7 @@
 #include "eval.h"
 #include "bitboards_moves.h"
 #define MAX_MSG_LENGTH 32000
-#define TT_SIZE (1 << 24) // Entries in transposition table
+#define TT_SIZE (DEFAULT_OPTIONS.hash_mb * 1024 * 1024 / sizeof(TranspoTableEntry)) // Entries in transposition table
 
 void print_board(BoardState *board_s)
 {
@@ -121,6 +121,8 @@ void test_uci_solo()
     board_history->tail = NULL;
     board_history->board_s = NULL;
 
+    EngineOptions engine_options = DEFAULT_OPTIONS;
+
     const char *commands[] = {
         "position fen \"rnbqkbnr/p3pppp/2p5/3p4/8/2N5/PPPPPPPP/R1BQKBNR w KQkq - 0 1\" moves e2e4 e7e5 g1f3\n",
         "go wtime 1000 btime 1000\n",
@@ -141,7 +143,7 @@ void test_uci_solo()
     {
         strcpy(buffer, commands[i]);
         fprintf(stderr, "Debug: Received message from main program:\n %s\n\n", buffer);
-        handle_uci_command(buffer, &global_transpo_table, board_history);
+        handle_uci_command(buffer, &global_transpo_table, board_history, &engine_options);
         i++;
     }
     free_position_list(board_history);
@@ -163,6 +165,8 @@ void answer_uci()
     board_history->tail = NULL;
     board_history->board_s = NULL;
 
+    EngineOptions engine_options = DEFAULT_OPTIONS;
+
     while (fgets(buffer, sizeof(buffer), stdin) != NULL)
     {
         // Check if the input was too long
@@ -175,7 +179,7 @@ void answer_uci()
         }
         fprintf(stderr, "Debug: Received message length from main program: %ld\n", strlen(buffer));
         fprintf(stderr, "Debug: Received message from main program: %s\n", buffer);
-        handle_uci_command(buffer, &global_transpo_table, board_history);
+        handle_uci_command(buffer, &global_transpo_table, board_history, &engine_options);
         if (strcmp(buffer, "quit\n") == 0)
         {
             break;
