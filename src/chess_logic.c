@@ -596,8 +596,11 @@ BoardState *FEN_to_board(char *FEN)
     i++;
     if (FEN[i] != '-')
     {
-        board_s->black_pawn_passant = FEN[i] - 'a';
-        board_s->white_pawn_passant = FEN[i] - 'a';
+        if (board_s->player == WHITE)
+            board_s->black_pawn_passant = FEN[i] - 'a';
+        else
+            board_s->white_pawn_passant = FEN[i] - 'a';
+        i++;
     }
     else
     {
@@ -605,7 +608,7 @@ BoardState *FEN_to_board(char *FEN)
         board_s->white_pawn_passant = -1;
     }
     i = i + 2;
-    board_s->fifty_move_rule = FEN[i] - '0';
+    board_s->fifty_move_rule = atoi(&FEN[i]);;
     board_s->phase = compute_phase(board_s);
     board_s->hash = get_zobrist_hash(board_s);
     return board_s;

@@ -192,7 +192,7 @@ void answer_uci()
 int main()
 {
     // test_self_engine(5.0, 5.0);
-    test_uci_solo();
+    // test_uci_solo();
     init_eval_tables();
     answer_uci(); // C'est dans cette fonction que tout est initialisé
     return 0;
