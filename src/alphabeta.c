@@ -69,8 +69,8 @@ void print_uci_info(double total_time, double max_time, int depth, uint64_t node
         // maybe wr should print the whole pv and not only the best next move
         // principal variation is lacking
         int time_ms = (int)lroundf(total_time * 1000.0f);
-        int nps = time_ms ? ((int)nodes*1000 / time_ms) : 0;
-        printf("info depth %d score cp %d  nodes %lu nps %d hashfull %d time %d\n",
+        uint64_t nps = time_ms ? (nodes*1000 / time_ms) : 0;
+        printf("info depth %d score cp %d  nodes %lu nps %lu hashfull %d time %d\n",
             depth, move_score.score, nodes, nps, hashfull(tt), time_ms);
     }
 }

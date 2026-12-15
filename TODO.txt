@@ -3,6 +3,7 @@
 v2.2 objectif : avoir un nn (cnn ou nnue) plus performant que l'ancienne éval (check dès la 2.2.0, mtn on veut un nnue)
 
 TODO encore :
+    - Meilleure gestion du temps
     - Threads
     - Ne pas se trimbaler l'historique partout et utiliser uniquement une table d'historique (mais continuer de faire des copies, c"est plus simple)
     - In place board change
@@ -14,7 +15,7 @@ TODO encore :
     - Late move reduction (et donc probablement history heuristic aussi)
     - Checks et promotions dans quiescence search
     - Staged move generation (d'abord partir avec le coup de la TT, puis générer les captures comme dans le quiescence search, puis utiliser les killers qui existent déjà puis enfin les coups quiet)
-    - Améliorer (et mieux quatifier) le nnue
+    - Améliorer (et mieux quatifier, pour qu'il utilise au moins vnni dans le fichier vnni mdrrr) le nnue
 
 
 v2.2.3 nnue_v6
