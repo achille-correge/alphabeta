@@ -67,6 +67,7 @@ PositionList *parse_position(char *token)
 {
     PositionList *board_history = empty_list();
     BoardState *new_board_s;
+    char *moves = NULL;
     token = strtok(NULL, " ");
     if (strcmp(token, "startpos") == 0 || strcmp(token, "startpos\n") == 0)
     {
@@ -74,7 +75,12 @@ PositionList *parse_position(char *token)
     }
     else if (strcmp(token, "fen") == 0)
     {
-        token = strtok(NULL, "\"");
+        token = strtok(NULL, ""); // rest of the line, the FEN contains spaces so we can't strtok with " ", it would cut the fen in the middle
+        moves = strstr(token, "moves");
+        if (moves != NULL)
+        {
+            moves[-1] = '\0'; // cut the FEN before "moves"
+        }
         new_board_s = FEN_to_board(token);
     }
     else
@@ -88,7 +94,7 @@ PositionList *parse_position(char *token)
     {
         return board_history;
     }
-    token = strtok(NULL, " ");
+    token = strtok(moves, " "); // moves == NULL (startpos or fen with no moves): continue on the same line
     if (strcmp(token, "moves") == 0)
     {
         board_history = parse_moves(token, board_history);

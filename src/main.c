@@ -124,9 +124,9 @@ void test_uci_solo()
     EngineOptions engine_options = DEFAULT_OPTIONS;
 
     const char *commands[] = {
-        "position fen \"rnbqkbnr/p3pppp/2p5/3p4/8/2N5/PPPPPPPP/R1BQKBNR w KQkq - 0 1\" moves e2e4 e7e5 g1f3\n",
+        "position fen rnbqkbnr/p3pppp/2p5/3p4/8/2N5/PPPPPPPP/R1BQKBNR w KQkq - 0 1 moves e2e4 e7e5 g1f3\n",
         "go wtime 1000 btime 1000\n",
-        "position fen \"r1b2rk1/ppq1ppbp/2n2np1/2ppN3/5P2/1P2P3/PBPPB1PP/RN1Q1RK1 w - -\" moves e5c6 b7c6 d2d4 c5d4 b2d4 c6c5 d4f6 e7f6 d1d5\n",
+        "position fen r1b2rk1/ppq1ppbp/2n2np1/2ppN3/5P2/1P2P3/PBPPB1PP/RN1Q1RK1 w - - moves e5c6 b7c6 d2d4 c5d4 b2d4 c6c5 d4f6 e7f6 d1d5\n",
         "go wtime 1000 btime 1000\n",
         "position startpos moves e2e4\n",
         "go wtime 1000 btime 1000\n",
@@ -192,7 +192,7 @@ void answer_uci()
 int main()
 {
     // test_self_engine(5.0, 5.0);
-    // test_uci_solo();
+    test_uci_solo();
     init_eval_tables();
     answer_uci(); // C'est dans cette fonction que tout est initialisé
     return 0;
