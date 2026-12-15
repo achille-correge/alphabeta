@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <time.h>
+#include <math.h>
 
 #include "types.h"
 #include "chess_logic.h"
@@ -46,6 +47,32 @@ static double wall_seconds(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
+int hashfull(TranspoTable *tt)
+{
+    int used = 0;
+    for (int i=0; i<1000; i++)
+    {
+        if (tt->entries[i].hash != 0)
+        {
+            used++;
+        }
+    }
+    return used;
+}
+
+void print_uci_info(double total_time, double max_time, int depth, uint64_t nodes, Move move, MoveScore move_score, TranspoTable *tt)
+{
+    if (total_time<max_time)
+    {
+        // maybe wr should print the whole pv and not only the best next move
+        // principal variation is lacking
+        int time_ms = (int)lroundf(total_time * 1000.0f);
+        int nps = time_ms ? ((int)nodes*1000 / time_ms) : 0;
+        printf("info depth %d score cp %d  nodes %lu nps %d hashfull %d time %d\n",
+            depth, move_score.score, nodes, nps, hashfull(tt), time_ms);
+    }
 }
 
 MoveScore alphabeta(SearchContext *ctx, int alpha, int beta, int depth, PositionList *board_history, Move tested_move, Move prio_move)
@@ -224,6 +251,7 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
         .ft = ft,
         .head = head
     };
+    uint64_t total_total_nodes = 0;
     for (int i = 1; i <= max_depth; i++)
     {
         ctx.nodes = 0;
@@ -239,6 +267,7 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
         cpu_time_used = ((double)(end_iter - start_iter)) / CLOCKS_PER_SEC;
         // nps = nodes / cpu_time_used;
         total_nodes = ctx.nodes + ctx.quiesce_nodes;
+        total_total_nodes += total_nodes;
         last_search_stats.nodes += (uint64_t)ctx.nodes + (uint64_t)ctx.quiesce_nodes;
         total_nps = total_nodes / cpu_time_used;
         if (!is_empty_move(new_move_score.move))
@@ -249,6 +278,8 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
         fprintf(stderr, "depth %d: move: %c%c -> %c%c, score: %d, time taken: %f\n", i, 'a' + move.init_co.y, '1' + move.init_co.x, 'a' + move.dest_co.y, '1' + move.dest_co.x, new_move_score.score, cpu_time_used);
         // fprintf(stderr, "         nodes checked: %d, quiesce nodes: %d, quiesce inodes: %d, nps: %f, total nps: %f, tt hits: %d, tt cutoffs: %d\n", nodes, quiesce_nodes, quiesce_inodes, nps, total_nps, tt_hits, tt_cutoffs);
         fprintf(stderr, "         ab nodes: %d, quiesce nodes: %d, total nps: %f\n", ctx.nodes, ctx.quiesce_nodes, total_nps);
+        // to print in the uci format
+        print_uci_info(total_time, max_time, i, total_total_nodes, move, new_move_score, tt);
         if (total_time > max_time && new_move_score.score < -10000)
             fprintf(stderr, "not a single move was evaluated on last iteration (hence -mate score), taking previous score: %d as reference (move is still bestmove)\n", score);
         else
@@ -256,9 +287,7 @@ Move iterative_deepening(TranspoTable *tt, PositionList *board_history, Color co
         if (abs(score) >= MAX_SCORE - 50)
         {
             fprintf(stderr, "a mate was found\n");
-            if(score > 0){
-                break;
-            }
+            break;
         }
         // if (score < -1000 && (total_time > max_time || i >= max_depth))
         // {

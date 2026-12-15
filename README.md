@@ -1,6 +1,6 @@
 ## About this project
 
-This repo is an alphabeta-based chess engine that I made. It works with some UCI commands (I haven't properly implemented UCI yet, a lot of very useful parameters are missing).
+This repo is an alphabeta-based chess engine that I made. It works with some UCI commands (I haven't fully implemented UCI yet, a lot of very useful parameters are missing, see the footnote for the uci commands available).
 There are still a lot of things to do, it is not finished at all!
 
 I took some inspirations in [the chess programming wiki](https://www.chessprogramming.org) and also for some things from [Sebastian Lague chess programing youtube series](https://www.youtube.com/watch?v=_vqlIPDR2TU&list=PLFt_AvWsXl0cvHyu32ajwh2qU1i6hl77c).
@@ -37,18 +37,38 @@ I might update the weights later and make a script that automatically downloads 
 
 ## To do
 * A lot, see [TODO.txt](./TODO.txt)
-* Update cnn to nnue
+* Update nnue
 * Some code cleaning and optimizations, better UCI handling
-* And a lot of chess optimizations (again, see [TODO.txt](./TODO.txt))
+* And a lot of chess optimizations (null moves, LMR... again, see [TODO.txt](./TODO.txt))
 * In the future another alphazero like MC-NN based engine
 
 
 ## Footnotes
 
-### training the nnue
+### Uci commands
+    - uci
+    - isready
+    - setoptions with
+        * Move Overhead
+        * Hash
+        * Clear Hash
+    - position with
+        * startpos
+        * fen
+        * moves after that ofc
+    - go with
+        * depth
+        * wtime / btime
+        * winc / binc
+    - quit
+    - ucinewgame
+    
+    - not uci but bench to try the bot on a few position
+
+### Training the nnue
 
 Steps:
 * python nn/nnue_src/nnue.py # with MODE = "preprocess".
 * python nn/nnue_src/train_nnue.py.
 * Set MODE = "export" and run nnue.py again, then quantization_nnue.py, then export_vnni.py.
-* Copy the two v5 .bin files to /usr/local/share/felabot/, then run your SPRT test.
+* Copy the two .bin files to /usr/local/share/felabot/, then run your SPRT test.
